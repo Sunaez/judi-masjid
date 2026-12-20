@@ -41,3 +41,44 @@ export function mosqueJsonLd() {
     address: { '@type': 'PostalAddress', ...SITE_ADDRESS },
   }
 }
+
+/**
+ * Per-page metadata. Next replaces (doesn't merge) a parent's `openGraph`/`twitter` objects,
+ * so each page repeats the shared fields. The share image comes from src/app/opengraph-image.tsx.
+ */
+/** The generated share card (src/app/opengraph-image.tsx), for pages that set their own openGraph. */
+const SHARE_IMAGE = {
+  url: '/opengraph-image',
+  width: 1200,
+  height: 630,
+  alt: `${SITE_NAME}, ${SITE_ADDRESS.streetAddress}, ${SITE_ADDRESS.addressLocality}`,
+}
+
+export function pageMetadata({
+  title,
+  description,
+  path,
+}: {
+  /** Page title; the root template appends " · Al-Judi Masjid". Use `{ absolute }` for the home page. */
+  title: string | { absolute: string }
+  description: string
+  path: string
+}) {
+  const shareTitle = typeof title === 'string' ? `${title} · ${SITE_NAME}` : title.absolute
+  return {
+    title,
+    description,
+    alternates: { canonical: path },
+    openGraph: {
+      type: 'website' as const,
+      locale: 'en_GB',
+      siteName: SITE_NAME,
+      title: shareTitle,
+      description,
+      url: path,
+      // A page's openGraph replaces the parent's, file-based image included, so name it here.
+      images: [SHARE_IMAGE],
+    },
+    twitter: { card: 'summary_large_image' as const, title: shareTitle, description, images: [SHARE_IMAGE] },
+  }
+}

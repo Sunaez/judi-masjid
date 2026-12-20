@@ -14,6 +14,7 @@ import {
 import { db } from '../firebase';
 import type { RawPrayerTimes } from '@/app/FetchPrayerTimes';
 import { isSimulatedConnectionError } from '@/app/display/context/displayFlags';
+import { refreshPublicPages } from '../refreshPublicPages';
 
 /**
  * Firestore prayer time document structure
@@ -143,6 +144,8 @@ export async function savePrayerTimes(
     };
 
     await setDoc(docRef, prayerTimeDoc, { merge: true });
+    // The public pages are pre-rendered with today's times; regenerate them now.
+    void refreshPublicPages();
   } catch (error) {
     console.error('Error saving prayer times:', error);
     throw new Error(`Failed to save prayer times for ${dateStr}`);
@@ -176,6 +179,8 @@ export async function batchSavePrayerTimes(
 
     await batch.commit();
     console.log(`Successfully saved ${prayerTimesArray.length} prayer times`);
+    // The public pages are pre-rendered with today's times; regenerate them now.
+    void refreshPublicPages();
   } catch (error) {
     console.error('Error batch saving prayer times:', error);
     throw new Error('Failed to batch save prayer times');

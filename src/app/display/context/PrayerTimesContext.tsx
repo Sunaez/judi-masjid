@@ -5,7 +5,7 @@ import { mosqueMinutes } from '@/lib/mosqueClock';
 
 import React, { createContext, useContext, ReactNode, useState, useEffect, useMemo, useRef } from 'react';
 import { RawPrayerTimes } from '@/app/FetchPrayerTimes';
-import { usePrayerTimesFromFirebase } from '@/app/hooks/usePrayerTimesFromFirebase';
+import { usePrayerTimesFromFirebase, type InitialPrayerTimes } from '@/app/hooks/usePrayerTimesFromFirebase';
 import { SIMULATED_ERROR_MESSAGE, SIMULATED_ERROR_CLEAR_MS, SIMULATED_ERROR_INTERVAL_MS } from './constants';
 import {
   isEidAlFitrDate,
@@ -56,8 +56,15 @@ interface PrayerTimesContextValue {
 
 const PrayerTimesContext = createContext<PrayerTimesContextValue | undefined>(undefined);
 
-export function PrayerTimesProvider({ children }: { children: ReactNode }) {
-  const { times, error, isLoading, attempts } = usePrayerTimesFromFirebase();
+export function PrayerTimesProvider({
+  children,
+  initialTimes = null,
+}: {
+  children: ReactNode;
+  /** Today's times rendered on the server, so the page has them before JavaScript runs. */
+  initialTimes?: InitialPrayerTimes | null;
+}) {
+  const { times, error, isLoading, attempts } = usePrayerTimesFromFirebase(initialTimes);
 
   // --- Connection-error simulation (debug/testing) ---
   // Simulate a connection outage so the UI can demonstrate the persistent error

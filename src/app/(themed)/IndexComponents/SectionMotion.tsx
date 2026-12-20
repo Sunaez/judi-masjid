@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useRef, type ReactNode } from 'react'
-import { motion, useIsPresent, useReducedMotion } from 'motion/react'
 
 /** Reveal once as content enters the viewport, without hiding server-rendered content. */
 export function SectionReveal({ children }: { children: ReactNode }) {
@@ -38,26 +37,5 @@ export function SectionReveal({ children }: { children: ReactNode }) {
     <div ref={ref} className="section-reveal" onFocusCapture={() => {
       if (ref.current) ref.current.dataset.reveal = 'visible'
     }}>{children}</div>
-  )
-}
-
-/** Keep the outgoing section in place briefly, but remove it from keyboard navigation. */
-export function SectionTransition({ children }: { children: ReactNode }) {
-  const reducedMotion = useReducedMotion()
-  const isPresent = useIsPresent()
-
-  return (
-    <motion.div
-      className="section-transition"
-      inert={!isPresent}
-      initial="initial"
-      animate="enter"
-      exit="exit"
-      variants={{
-        initial: { opacity: reducedMotion ? 1 : 0, y: reducedMotion ? 0 : 14 },
-        enter: { opacity: 1, y: 0, transition: { duration: reducedMotion ? 0 : 0.36, ease: [0.22, 1, 0.36, 1] } },
-        exit: { opacity: reducedMotion ? 1 : 0, y: reducedMotion ? 0 : -8, transition: { duration: reducedMotion ? 0 : 0.14 } },
-      }}
-    >{children}</motion.div>
   )
 }

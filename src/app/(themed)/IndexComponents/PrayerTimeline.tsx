@@ -44,12 +44,14 @@ function toDate(timeString: string): Date {
 export default function PrayerTimeline() {
   const { prayerTimes: times, isLoading, error } = usePrayerTimesContext()
   const isError = !!error
-  const [now, setNow] = useState(new Date())
+  // No clock until mounted: the server render (cached for minutes) must match the first browser render.
+  const [now, setNow] = useState<Date | null>(null)
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const innerRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    setNow(new Date())
     const id = setInterval(() => setNow(new Date()), TICK_INTERVAL)
     return () => clearInterval(id)
   }, [])
@@ -88,7 +90,7 @@ export default function PrayerTimeline() {
   }, [range, totalMs])
 
   useEffect(() => {
-    if (!range || !scrollRef.current || !innerRef.current) return
+    if (!range || !now || !scrollRef.current || !innerRef.current) return
 
     const container = scrollRef.current
     const width = innerRef.current.scrollWidth
@@ -99,7 +101,7 @@ export default function PrayerTimeline() {
   }, [now, range])
 
   const nextEvent = useMemo(
-    () => events.find(event => event.type === 'prayer' && event.time.getTime() > now.getTime()),
+    () => (now ? events.find(event => event.type === 'prayer' && event.time.getTime() > now.getTime()) : undefined),
     [events, now]
   )
 
@@ -111,7 +113,7 @@ export default function PrayerTimeline() {
     )
   }
 
-  if (isLoading || !range) {
+  if (isLoading || !range || !now) {
     return (
       <div className="animate-pulse py-12">
         <div className="h-16 rounded" style={{ backgroundColor: 'var(--skeleton-bg)' }} />

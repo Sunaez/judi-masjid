@@ -6,6 +6,7 @@ import { RawPrayerTimes } from '../../FetchPrayerTimes'
 import { usePrayerTimesContext } from '../../display/context/PrayerTimesContext'
 import { getActiveTimetable, type TimetableFile } from '@/lib/firebase/timetableStorage'
 import TimetableDownload from './TimetableDownload'
+import { mosqueParts } from '@/lib/mosqueClock'
 
 type TableTimes = Omit<RawPrayerTimes, 'sunrise'>
 
@@ -76,10 +77,10 @@ export default function PrayerTimesTable({
 
   // Memoize month/year calculations
   const { year, monthName, fileName, filePath } = useMemo(() => {
-    const now = new Date()
-    const year = now.getFullYear()
-    const monthName = now.toLocaleString('default', { month: 'long' })
-    const monthNum = String(now.getMonth() + 1).padStart(2, '0')
+    // The masjid's month in English, so the server render and the browser agree.
+    const { year, month } = mosqueParts()
+    const monthName = new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, 1)))
+    const monthNum = String(month).padStart(2, '0')
     const fileName = isRamadan ? `R-${year}.jpg` : `${monthNum}-${year}.jpg`
     const filePath = `/Timetables/${fileName}`
 

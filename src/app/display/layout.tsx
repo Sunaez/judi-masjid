@@ -12,6 +12,8 @@ import type { Metadata } from 'next';
 export const metadata: Metadata = {
   // The root layout's template appends " · Al-Judi Masjid".
   title: 'Display',
+  // The kiosk screen isn't a page for visitors; keep it out of search results.
+  robots: { index: false, follow: false },
 };
 
 const poppins = Poppins({

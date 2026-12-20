@@ -1,6 +1,6 @@
 # Plan: public site — SEO, prayer times, and UI fixes
 
-Status: **Phases 4 and 2 done** (see their notes below); Phases 1 and 3 not started. Grounded in the code as of `8e025d9`.
+Status: **Phases 4, 2 and 1 done** (see their notes below); Phase 3 not started. Grounded in the code as of `8e025d9`.
 Revision 2: adds the masjid's decisions and review fixes, and changes the order to Phase 4 → 2 → 1 → 3.
 
 ## Decisions from the masjid
@@ -217,6 +217,24 @@ Google Rich Results test.
 **Check:** on a production build, `curl` each route. The HTML must contain today's date, the prayer times
 table and the donate copy. Jumu'ah isn't checked here because it arrives in Phase 3. Update the `__tests__` that
 drive hash navigation, and add the 00:30 BST provider test.
+
+**Done — notes from the implementation:**
+- Routes live in `src/app/(themed)/(site)/`. Its server layout reads today's times (`src/lib/server/prayerTimes.ts`, Firestore
+  REST with Next's fetch cache) and wraps the pages in `PrayerTimesProvider` + `SiteShell`. `(themed)/layout.tsx` now
+  only holds the theme, and `test-prayer-transition` has its own provider layout.
+- No `template.tsx` was added. The layout keeps the provider, nav and countdown mounted across navigations, and
+  `SiteShell` moves focus to `<main>` after each client-side navigation.
+- Anything that depends on the clock (the timeline and countdown) renders only after mounting, so the cached server HTML and the
+  first browser render agree. The timetable month label is formatted in English for London time for the same reason.
+- If the device has a cached copy of today's times, that copy wins over the server's.
+- Checked end to end against the Firestore emulator:
+  - a plain fetch of `/` and `/prayer-times` contains the seeded times, and `/donate`, `/contact` and `/resources` contain their content;
+  - a page cached on 20 Dec opened at 00:30 on 21 Dec doesn't show the 20th's times, with no console errors;
+  - old `#donate`-style links and the old Stripe cancel URL redirect.
+- `/api/revalidate` needs the Admin SDK variables on Vercel (`FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, see `.env.example`).
+  It returns 503 without them, and pages then refresh every 10 minutes. It hasn't been run against a real Firebase project.
+- The `/prayer-times` description doesn't mention Jumu'ah yet; add it in Phase 3.
+- The header's "Display ↗" link is still there (only the footer block was in scope).
 
 ## Phase 3 — Prayer times content
 
