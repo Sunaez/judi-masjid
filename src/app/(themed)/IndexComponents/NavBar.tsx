@@ -1,9 +1,8 @@
 ﻿'use client'
 
 import Link from 'next/link'
-import { useTheme } from 'next-themes'
-import { useEffect, useState } from 'react'
-import { CalendarDays, CloudSun, HeartHandshake, Home, Link2, MapPin, Moon, Sun } from 'lucide-react'
+import { CalendarDays, CloudSun, HeartHandshake, Home, Link2, MapPin } from 'lucide-react'
+import ThemeMenu from '@/components/ThemeMenu'
 import { useWeather } from '@/app/hooks/useWeather'
 
 export type SiteSectionId = 'home' | 'prayer-timetable' | 'useful-links' | 'donate' | 'contact'
@@ -20,11 +19,7 @@ export default function NavBar({ activeSection, onSectionChange }: {
   activeSection: SiteSectionId
   onSectionChange: (section: SiteSectionId) => void
 }) {
-  const { resolvedTheme, setTheme } = useTheme()
-  const [mounted, setMounted] = useState(false)
   const { weather } = useWeather()
-  useEffect(() => setMounted(true), [])
-  const isDark = mounted && resolvedTheme === 'dark'
 
   return (
     <header className="site-header">
@@ -46,10 +41,7 @@ export default function NavBar({ activeSection, onSectionChange }: {
         <div className="site-header-tools">
           {weather && <span className="site-weather" title={weather.condition}><CloudSun size={19} aria-hidden="true" />{Math.round(weather.temp)}°C</span>}
           <Link className="site-display-link" href="/display/">Display <span aria-hidden="true">↗</span></Link>
-          <button type="button" className="site-theme-toggle" onClick={() => setTheme(isDark ? 'light' : 'dark')}
-            aria-label={isDark ? 'Switch to day theme' : 'Switch to night theme'} title={isDark ? 'Day theme' : 'Night theme'}>
-            {isDark ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
-          </button>
+          <ThemeMenu buttonClassName="site-theme-toggle" />
         </div>
       </div>
     </header>

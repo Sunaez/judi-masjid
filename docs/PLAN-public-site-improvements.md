@@ -1,6 +1,6 @@
 # Plan: public site — SEO, prayer times, and UI fixes
 
-Status: **proposal, nothing implemented yet.** Grounded in the code as of `8e025d9`.
+Status: **Phase 4 done** (see its notes below); Phases 2, 1 and 3 not started. Grounded in the code as of `8e025d9`.
 Revision 2: adds the masjid's decisions and review fixes, and changes the order to Phase 4 → 2 → 1 → 3.
 
 ## Decisions from the masjid
@@ -121,6 +121,17 @@ Doesn't depend on anything else. Changes made in `page.tsx` carry over when Phas
 **`prefers-reduced-motion: reduce` pass** (`page.emulateMedia({ reducedMotion: 'reduce' })`). In that pass,
 the welcome letter animations, section reveals, digit reel and `SectionTransition` must not animate and
 must still show their final content. Also run the contrast script, `npm test` and `npm run lint`.
+
+**Done — notes from the implementation:**
+- Screenshots and the reduced-motion check are now repeatable with `scripts/public-site-check.mjs` (seeds prayer
+  times, holds Firebase requests open, and fails if anything animates or stays hidden under reduced motion).
+- Measured contrast: the small grey text already passed 4.5:1 (5.5–9:1). The one real failure was the faded
+  Donate button (3.4–3.7:1). Light `--text-muted` was still darkened to `#3d5a5f`, because it only just passed
+  (4.52:1) on the deepest sky blue.
+- The dark palette variables are shared with `/display` and `/admin`, so their dark backgrounds are a step darker too.
+- "good..": the verse is tidied when shown. The stored message text in Firestore still needs correcting by an admin.
+- The "Site access" footer block stays until Phase 1, as planned.
+- The prayer-time countdown and timeline now use the masjid clock (`mosqueTimeOnDate`), as the time zone rule requires.
 
 ## Phase 2 — Metadata, Open Graph, schema
 

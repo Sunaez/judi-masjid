@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
 
+import { mosqueTimeOnDate } from '@/lib/mosqueClock'
 import { usePrayerTimesContext } from '../../display/context/PrayerTimesContext'
 import TimeUntil from './TimeUntil'
 
@@ -34,11 +35,10 @@ type Event = {
   type: 'prayer' | 'sunrise'
 }
 
+// Prayer times are the masjid's wall clock, whatever time zone the visitor's device is in.
 function toDate(timeString: string): Date {
   const [hours, minutes] = timeString.split(':').map(Number)
-  const date = new Date()
-  date.setHours(hours, minutes, 0, 0)
-  return date
+  return mosqueTimeOnDate(hours, minutes)
 }
 
 export default function PrayerTimeline() {
@@ -99,7 +99,7 @@ export default function PrayerTimeline() {
   }, [now, range])
 
   const nextEvent = useMemo(
-    () => events.find(event => event.time.getTime() > now.getTime()),
+    () => events.find(event => event.type === 'prayer' && event.time.getTime() > now.getTime()),
     [events, now]
   )
 
@@ -125,8 +125,9 @@ export default function PrayerTimeline() {
   )
 
   return (
-    <>
-      <div ref={scrollRef} tabIndex={0} role="region" aria-label="Prayer timeline; scroll horizontally to see all prayers" className="overflow-x-auto touch-pan-x overflow-y-hidden py-12">
+    <div className="flex flex-1 flex-col">
+      {/* The track needs width; on phones the table above already lists every time. */}
+      <div ref={scrollRef} role="img" aria-label="Today's prayers on a timeline" className="prayer-timeline-track hidden overflow-x-auto overflow-y-hidden py-12 sm:block">
         <div ref={innerRef} className="relative w-full min-w-[600px] py-6">
           <div
             style={{
@@ -215,13 +216,27 @@ export default function PrayerTimeline() {
         </div>
       </div>
 
+      <div className="prayer-next-panel">
+        {nextEvent ? (
+          <>
+            <p className="eyebrow">Next jama&apos;at</p>
+            <p className="prayer-next-line">
+              <span className="text-[var(--accent-color)]">{nextEvent.name}</span> at {nextEvent.timeString}
+            </p>
+            <TimeUntil eventName={nextEvent.name} eventTime={nextEvent.time} showLabel={false} />
+          </>
+        ) : (
+          <>
+            <p className="eyebrow">Next jama&apos;at</p>
+            <p className="prayer-next-line">All of today&apos;s prayers have been prayed</p>
+            <p className="text-sm text-[var(--text-muted)]">Tomorrow&apos;s Fajr is in the timetable.</p>
+          </>
+        )}
+      </div>
+
       <p className="mt-4 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
         Maghrib is prayed at the Athaan. Use the Jama&apos;at column for congregational times.
       </p>
-
-      <div className="mt-6 flex flex-col items-center space-y-2">
-        {nextEvent && <TimeUntil eventName={nextEvent.name} eventTime={nextEvent.time} />}
-      </div>
-    </>
+    </div>
   )
 }

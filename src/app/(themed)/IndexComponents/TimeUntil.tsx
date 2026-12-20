@@ -2,11 +2,14 @@
 'use client'
 
 import { useState, useEffect, useMemo } from 'react'
+import { mosqueTimeOnDate } from '@/lib/mosqueClock'
 import { usePrayerTimesContext } from '../../display/context/PrayerTimesContext'
 
 type TimeUntilProps = {
   eventName?: string
   eventTime?: Date
+  /** Hide the "Time until …" label when the surrounding card already names the prayer. */
+  showLabel?: boolean
 }
 
 // Digit pools - constant, no need to recalculate
@@ -19,15 +22,18 @@ type PrayerEvent = {
   time: Date
 }
 
+// Each reel cell is taller than 1em so Poppins' digits aren't clipped at the top or bottom.
+const CELL_EM = 1.25
+
 function DigitColumn({ pool, digit }: { pool: number[]; digit: number }) {
   return (
-    <div className="h-[1em] overflow-hidden">
+    <div className="overflow-hidden" style={{ height: `${CELL_EM}em` }}>
       <ul
         className="m-0 p-0 transition-transform duration-300 ease-out motion-reduce:transition-none"
-        style={{ transform: `translateY(-${digit}em)` }}
+        style={{ transform: `translateY(-${digit * CELL_EM}em)` }}
       >
         {pool.map(d => (
-          <li key={d} className="h-[1em] leading-[1em]">
+          <li key={d} style={{ height: `${CELL_EM}em`, lineHeight: `${CELL_EM}em` }}>
             {d}
           </li>
         ))}
@@ -36,7 +42,7 @@ function DigitColumn({ pool, digit }: { pool: number[]; digit: number }) {
   )
 }
 
-export default function TimeUntil({ eventName, eventTime }: TimeUntilProps = {}) {
+export default function TimeUntil({ eventName, eventTime, showLabel = true }: TimeUntilProps = {}) {
   // Get prayer times from context (only needed if no props provided)
   const { prayerTimes, isLoading, error } = usePrayerTimesContext()
   const autoMode = !eventName || !eventTime
@@ -53,11 +59,10 @@ export default function TimeUntil({ eventName, eventTime }: TimeUntilProps = {})
     if (!autoMode) return null
     if (!prayerTimes) return null
 
+    // The masjid's wall clock, whatever time zone the visitor's device is in.
     const toDate = (timeString: string) => {
       const [h, m] = timeString.split(':').map(Number)
-      const d = new Date()
-      d.setHours(h, m, 0, 0)
-      return d
+      return mosqueTimeOnDate(h, m)
     }
 
     // All prayer and jamaat times for the day, in chronological order
@@ -127,17 +132,18 @@ export default function TimeUntil({ eventName, eventTime }: TimeUntilProps = {})
     <div className="w-full text-[var(--text-color)] py-2">
       <div className="flex flex-col md:flex-row items-center justify-center
                       space-y-2 md:space-y-0 md:space-x-4">
-        {/* Label */}
-        <div className="text-xl md:text-2xl lg:text-3xl font-semibold text-center">
-          Time until{' '}
-          <span className="text-[var(--accent-color)]">
-            {currentEventName}
-          </span>
-        </div>
+        {showLabel && (
+          <div className="text-xl md:text-2xl lg:text-3xl font-semibold text-center">
+            Time until{' '}
+            <span className="text-[var(--accent-color)]">
+              {currentEventName}
+            </span>
+          </div>
+        )}
 
         {/* Clock */}
-        <span className="sr-only">{ht}{ho} hours, {mt}{mo} minutes, {st}{so} seconds</span>
-        <div aria-hidden="true" className="inline-flex font-mono text-2xl md:text-3xl lg:text-4xl overflow-hidden">
+        <span className="sr-only">{showLabel ? '' : `Time until ${currentEventName}: `}{ht}{ho} hours, {mt}{mo} minutes, {st}{so} seconds</span>
+        <div aria-hidden="true" className="inline-flex tabular-nums text-2xl md:text-3xl lg:text-4xl overflow-hidden">
           {[
             { digit: ht, pool: H_TENS, idx: 0 },
             { digit: ho, pool: DIGITS, idx: 1 },

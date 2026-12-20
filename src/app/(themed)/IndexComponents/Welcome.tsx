@@ -43,7 +43,7 @@ export default function Welcome() {
             ))}
           </span>
         </p>
-        <p className="welcome-description welcome-extra">A place for prayer, reflection, and belonging.<br className="hidden sm:block" /> Join us, every day.</p>
+        <p className="welcome-description welcome-extra">A place for prayer, reflection, and belonging.<br className="hidden sm:block" /> Join us, <span className="whitespace-nowrap">every day.</span></p>
         {isEid && <p className="welcome-eid welcome-extra">Eid Mubarak to you and your family</p>}
         <div className="welcome-actions welcome-extra">
           <a className="aero-button" href="#donate"><HeartHandshake size={18} aria-hidden="true" /> Support the masjid</a>

@@ -40,7 +40,7 @@ const Footer = dynamic(() => import('./IndexComponents/Footer'), {
   loading: () => null,
 })
 
-const QuranAndDonation = dynamic(() => import('./IndexComponents/QuranAndDonation'), {
+const VerseOfTheDay = dynamic(() => import('./IndexComponents/VerseOfTheDay'), {
   loading: () => <SectionLoadingState />,
 })
 
@@ -183,9 +183,9 @@ function HomeSection() {
 
       <SectionReveal>
         <section id="home-prayers" tabIndex={-1} aria-label="Prayer times" className="home-prayer-overview">
-          <div className="mx-auto grid max-w-7xl gap-6 lg:grid-cols-[minmax(340px,0.85fr)_minmax(0,1.2fr)] lg:items-start">
+          <div className="mx-auto grid max-w-7xl gap-6 lg:grid-cols-[minmax(340px,0.85fr)_minmax(0,1.2fr)] lg:items-stretch">
             <PrayerTimesTable />
-            <div className="aero-panel home-timeline px-5 py-6 sm:px-8">
+            <div className="aero-panel home-timeline flex flex-col px-5 py-6 sm:px-8">
               <div className="home-section-heading"><h2>Prayer Timeline</h2></div>
               <PrayerTimeline />
             </div>
@@ -193,11 +193,19 @@ function HomeSection() {
         </section>
       </SectionReveal>
 
-      <SectionReveal><Feedback /></SectionReveal>
+      <SectionReveal>
+        <LazyOnVisible minHeight={320}><VerseOfTheDay /></LazyOnVisible>
+      </SectionReveal>
 
       <SectionReveal>
-        <LazyOnVisible minHeight={480}><QuranAndDonation /></LazyOnVisible>
+        <section aria-label="Donate" className="px-4 pb-8 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-7xl">
+            <LazyOnVisible minHeight={480}><DonationOptions /></LazyOnVisible>
+          </div>
+        </section>
       </SectionReveal>
+
+      <SectionReveal><Feedback /></SectionReveal>
     </>
   )
 }
@@ -210,7 +218,7 @@ function PrayerTimetableSection() {
           <PrayerTimesTable variant="inline" />
         </div>
 
-        <div className="rounded-lg border border-[var(--secondary-color)] bg-[var(--background-end)] p-4 shadow-lg">
+        <div className="flex flex-col rounded-lg border border-[var(--secondary-color)] bg-[var(--background-end)] p-4 shadow-lg">
           <h2 className="text-xl font-semibold text-[var(--text-color)]">
             Prayer Timeline
           </h2>
