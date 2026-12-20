@@ -118,8 +118,8 @@ export async function POST(request: NextRequest) {
 
   const sessionParams: Stripe.Checkout.SessionCreateParams = {
     mode,
-    success_url: `${baseUrl}/?donation=success&session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${baseUrl}/?donation=cancelled#donate`,
+    success_url: `${baseUrl}/donate?donation=success&session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${baseUrl}/donate?donation=cancelled`,
     billing_address_collection: 'auto',
     line_items: [
       {

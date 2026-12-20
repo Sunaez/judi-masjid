@@ -19,6 +19,7 @@ const SyncPrayerTimes = dynamic(() => import('./DashBoardComponents/SyncPrayerTi
 const ManageTimetables = dynamic(() => import('./DashBoardComponents/ManageTimetables'), { ssr: false, loading: LoadingPanel })
 const ControlSlideshow = dynamic(() => import('./DashBoardComponents/ControlSlideshow'), { ssr: false, loading: LoadingPanel })
 const DonationSettings = dynamic(() => import('./DashBoardComponents/DonationSettings'), { ssr: false, loading: LoadingPanel })
+const JumuahSettings = dynamic(() => import('./DashBoardComponents/JumuahSettings'), { ssr: false, loading: LoadingPanel })
 
 type Modal = 'message' | 'animation' | 'sync' | 'timetables'
 const modalTitles: Record<Modal, string> = { message: 'Add message', animation: 'Message animation', sync: 'Sync prayer times', timetables: 'Manage timetables' }
@@ -73,6 +74,7 @@ export default function ClientDashboard() {
         <div className="admin-settings-grid">
           <ControlSlideshow onSuccess={onSuccess} onError={onError} />
           <DonationSettings onSuccess={onSuccess} onError={onError} />
+          <JumuahSettings onSuccess={onSuccess} onError={onError} />
         </div>
         <section className="admin-messages" aria-labelledby="messages-title">
           <div className="admin-section-heading">

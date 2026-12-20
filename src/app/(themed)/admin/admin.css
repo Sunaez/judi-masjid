@@ -1,6 +1,6 @@
 /* Admin surfaces share the home page's public-theme tokens. */
 html:has(.admin-site) { scrollbar-gutter: stable; background: #f4faf7; }
-html.dark:has(.admin-site) { background: #201a16; }
+html.dark:has(.admin-site) { background: #1a1512; }
 .admin-site { min-height: 100svh; background: radial-gradient(ellipse at 85% 0%, var(--aero-orb), transparent 45%), linear-gradient(180deg, var(--background-start), var(--background-end) 650px); }
 .admin-header { position: sticky; top: 0; z-index: 40; border-bottom: 1px solid var(--border-color); background: var(--surface-glass); backdrop-filter: blur(18px); }
 .admin-header-inner { max-width: 1400px; margin: auto; min-height: 94px; padding: 16px 32px; display: flex; align-items: center; gap: 28px; }

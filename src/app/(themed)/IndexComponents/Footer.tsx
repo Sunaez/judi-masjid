@@ -2,23 +2,7 @@
 
 'use client'
 
-import Link from 'next/link'
-import { ExternalLink, Mail, MapPin, Monitor, Phone, ShieldCheck } from 'lucide-react'
-
-const accessLinks = [
-  {
-    href: '/display/',
-    label: 'Display',
-    description: 'Masjid screen view',
-    Icon: Monitor,
-  },
-  {
-    href: '/admin/',
-    label: 'Admin',
-    description: 'Prayer and message tools',
-    Icon: ShieldCheck,
-  },
-]
+import { ExternalLink, Mail, MapPin, Phone } from 'lucide-react'
 
 const contactItems = [
   {
@@ -79,32 +63,7 @@ export default function Footer() {
           </div>
         </div>
 
-        <div className="flex flex-col justify-between gap-6 lg:pl-6">
-          <div>
-            <h3 className="text-lg font-semibold">Site access</h3>
-          </div>
-
-          <div className="grid gap-3">
-            {accessLinks.map(({ href, label, description, Icon }) => (
-              <Link
-                key={href}
-                href={href}
-                className="group flex items-center gap-4 rounded-lg bg-[var(--background-end)] px-4 py-4 text-[var(--accent-color)] transition hover:-translate-y-0.5 hover:shadow-lg"
-              >
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-[var(--accent-color)] text-[var(--background-end)]">
-                  <Icon size={21} aria-hidden="true" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-base font-semibold">{label}</span>
-                  <span className="mt-0.5 block text-sm opacity-70">{description}</span>
-                </span>
-                <span className="text-xl leading-none transition group-hover:translate-x-1" aria-hidden="true">
-                  &rarr;
-                </span>
-              </Link>
-            ))}
-          </div>
-
+        <div className="flex flex-col justify-end gap-6 lg:pl-6">
           <div className="rounded-lg border border-[var(--background-end)]/20 bg-[var(--background-end)]/10 p-4">
             <p className="text-sm font-semibold uppercase opacity-70">
               Registered charity

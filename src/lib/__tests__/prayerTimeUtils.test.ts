@@ -134,3 +134,27 @@ describe('prayerTimeUtils', () => {
     })
   })
 })
+
+describe('getNextPrayer', () => {
+  const { getNextPrayer } = jest.requireActual('../prayerTimeUtils')
+  const times = {
+    fajrStart: '06:21', fajrJamaat: '06:45', sunrise: '08:15', dhuhrStart: '12:05', dhuhrJamaat: '12:30',
+    asrStart: '13:50', asrJamaat: '14:15', maghrib: '15:55', ishaStart: '17:45', ishaJamaat: '19:31',
+  }
+  const jumuah = { winter: '12:45', summer: '13:30' }
+
+  it('returns the next jama\'at on the London clock', () => {
+    expect(getNextPrayer(times, new Date('2026-12-20T12:40:00Z'))).toMatchObject({ name: 'Asr', time: '14:15' })
+    expect(getNextPrayer(times, new Date('2026-12-20T03:00:00Z'))).toMatchObject({ name: 'Fajr', time: '06:45' })
+  })
+
+  it('returns null once Isha jama\'at has started', () => {
+    expect(getNextPrayer(times, new Date('2026-12-20T19:31:00Z'))).toBeNull()
+  })
+
+  it("puts Jumu'ah in Dhuhr's place on Fridays", () => {
+    // Friday 18 December 2026, 12:35 GMT: Dhuhr's 12:30 has passed but Jumu'ah at 12:45 hasn't.
+    expect(getNextPrayer(times, new Date('2026-12-18T12:35:00Z'), jumuah)).toMatchObject({ name: "Jumu'ah", time: '12:45' })
+    expect(getNextPrayer(times, new Date('2026-12-17T12:35:00Z'), jumuah)).toMatchObject({ name: 'Asr' })
+  })
+})

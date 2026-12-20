@@ -15,6 +15,10 @@ jest.mock('@/lib/firebase/donationSettings', () => ({
   validateDonationSettings: () => null,
   saveDonationSettings: jest.fn().mockResolvedValue(undefined),
 }))
+jest.mock('@/lib/firebase/jumuahSettings', () => ({
+  subscribeJumuahTimes: jest.fn(callback => { callback({ winter: '12:45', summer: '13:30' }); return jest.fn() }),
+  saveJumuahTimes: jest.fn().mockResolvedValue(undefined),
+}))
 jest.mock('@/lib/firebase/slideshowSettings', () => ({
   DEFAULT_SLIDESHOW_SETTINGS: { active: false, startTime: '09:00', endTime: '18:00' },
   subscribeSlideshowSettings: jest.fn(callback => { callback({ active: false, startTime: '09:00', endTime: '18:00' }); return jest.fn() }),

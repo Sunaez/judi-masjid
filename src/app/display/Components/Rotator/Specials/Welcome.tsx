@@ -2,6 +2,8 @@
 
 import React, { useEffect, useRef } from 'react';
 import { gsap } from 'gsap';
+import { useJumuahTimes } from '@/app/hooks/useJumuahTimes';
+import { getJumuahTime } from '@/lib/jumuah';
 
 interface WelcomeProps {
   displayDuration: number;
@@ -10,6 +12,8 @@ interface WelcomeProps {
 
 export default function Welcome({ displayDuration, greetingText }: WelcomeProps) {
   const rootRef = useRef<HTMLDivElement>(null);
+  // Winter (GMT) or summer (BST) time for the coming Friday, as set in the admin dashboard.
+  const jumuahTime = getJumuahTime(new Date(), useJumuahTimes());
 
   useEffect(() => {
     const entryDur = 0.8;
@@ -151,7 +155,7 @@ export default function Welcome({ displayDuration, greetingText }: WelcomeProps)
 
       <div className="line jummah-row col-span-2 text-6xl font-semibold">
         Masjid Jummah time is at{' '}
-        <strong style={{ color: 'var(--accent-color)' }}>12:45</strong>
+        <strong style={{ color: 'var(--accent-color)' }}>{jumuahTime}</strong>
       </div>
 
       <div

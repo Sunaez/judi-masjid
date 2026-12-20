@@ -3,9 +3,9 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { useTheme } from 'next-themes'
 import { onIdTokenChanged, signOut, type User } from 'firebase/auth'
-import { CalendarClock, Home, LayoutDashboard, LogOut, Monitor, Moon, Sun } from 'lucide-react'
+import { CalendarClock, Home, LayoutDashboard, LogOut, Monitor } from 'lucide-react'
+import ThemeMenu from '@/components/ThemeMenu'
 import { auth } from '@/lib/firebase'
 
 const navItems = [
@@ -18,18 +18,14 @@ const navItems = [
 export default function NavBar() {
   const router = useRouter()
   const pathname = usePathname()
-  const { resolvedTheme, setTheme } = useTheme()
-  const [mounted, setMounted] = useState(false)
   const [user, setUser] = useState<User | null>(null)
   const [signingOut, setSigningOut] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    setMounted(true)
     return onIdTokenChanged(auth, setUser)
   }, [])
 
-  const isDark = mounted && resolvedTheme === 'dark'
   const handleSignOut = async () => {
     setSigningOut(true)
     setError(null)
@@ -62,10 +58,7 @@ export default function NavBar() {
         </nav>
         <div className="admin-header-tools">
           {user && <span className="admin-account" title={user.email ?? 'Admin account'}>{user.email ?? 'Admin account'}</span>}
-          <button type="button" className="admin-icon-button" onClick={() => setTheme(isDark ? 'light' : 'dark')}
-            aria-label={isDark ? 'Switch to day theme' : 'Switch to night theme'}>
-            {isDark ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
-          </button>
+          <ThemeMenu buttonClassName="admin-icon-button" />
           {user && <button type="button" className="admin-logout" disabled={signingOut} onClick={handleSignOut}>
             <LogOut size={17} aria-hidden="true" /><span>{signingOut ? 'Signing out...' : 'Logout'}</span>
           </button>}

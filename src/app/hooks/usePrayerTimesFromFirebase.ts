@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { RawPrayerTimes } from '../FetchPrayerTimes';
 import { getPrayerTimesByDate, getTodayDateString } from '@/lib/firebase/prayerTimes';
 import { withTimeout } from '@/lib/withTimeout';
-import { readTimetable, cacheTimetable } from '@/lib/timetableCache';
+import { readTimetable, cacheTimetable, isValidTimetable } from '@/lib/timetableCache';
 
 const POLL_MS = 5 * 60_000;
 const MIN_DELAY_MS = 1_000;
@@ -33,6 +33,22 @@ function nextAllowedFetch(candidate: number, times: RawPrayerTimes | null, now: 
   return candidate;
 }
 
+/** Times rendered on the server for one London date (DD/MM/YYYY). */
+export interface InitialPrayerTimes {
+  date: string;
+  times: RawPrayerTimes;
+}
+
+/**
+ * Server-rendered times are used only if they are for *today in Europe/London*, on whatever
+ * time zone the visitor's device is in. A page cached before midnight must not show
+ * yesterday's times as today's.
+ */
+export function acceptInitialTimes(initial: InitialPrayerTimes | null | undefined, now: Date = new Date()): RawPrayerTimes | null {
+  if (!initial || initial.date !== getTodayDateString(now) || !isValidTimetable(initial.times)) return null;
+  return initial.times;
+}
+
 interface PrayerState {
   date: string;
   times: RawPrayerTimes | null;
@@ -45,16 +61,19 @@ interface PrayerState {
 }
 
 /** One scheduler owns polling and daily rollover; cached times belong to one date. */
-export function usePrayerTimesFromFirebase() {
-  const [state, setState] = useState<PrayerState>(() => ({
-    date: getTodayDateString(), times: null, error: null, isLoading: true, attempts: 0,
-  }));
+export function usePrayerTimesFromFirebase(initial?: InitialPrayerTimes | null) {
+  const [state, setState] = useState<PrayerState>(() => {
+    const date = getTodayDateString();
+    const times = acceptInitialTimes(initial);
+    return { date, times, error: null, isLoading: !times, attempts: 0 };
+  });
 
   useEffect(() => {
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let date = getTodayDateString();
-    let cachedTimes: RawPrayerTimes | null = readTimetable(date);
+    // Prefer this device's cached copy; otherwise keep the server-rendered times (if they are for today).
+    let cachedTimes: RawPrayerTimes | null = readTimetable(date) ?? acceptInitialTimes(initial);
     if (cachedTimes) setState({ date, times: cachedTimes, error: null, isLoading: false, attempts: 0 });
     let generation = 0;
     let requestController: AbortController | undefined;
@@ -134,6 +153,8 @@ export function usePrayerTimesFromFirebase() {
       clearTimeout(timer);
       requestController?.abort();
     };
+    // `initial` only seeds the first render; later changes must not restart the scheduler.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Also hide expired data if another render occurs before the midnight timer runs.

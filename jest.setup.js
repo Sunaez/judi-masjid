@@ -26,3 +26,12 @@ if (!globalThis.Request) {
 if (!globalThis.Response) {
   globalThis.Response = class Response {}
 }
+
+// jsdom has no ResizeObserver; Headless UI's Menu (the theme menu in both headers) needs one.
+if (typeof window !== 'undefined' && !window.ResizeObserver) {
+  window.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}

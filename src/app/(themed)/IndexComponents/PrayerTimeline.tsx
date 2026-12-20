@@ -3,6 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
 
+import { getPrayerTimesByDate, getTomorrowDateString } from '@/lib/firebase/prayerTimes'
+import { getJumuahTime, isFriday } from '@/lib/jumuah'
+import { mosqueTimeOnDate } from '@/lib/mosqueClock'
+import { getNextPrayer, type NextPrayer } from '@/lib/prayerTimeUtils'
+import { readTimetable } from '@/lib/timetableCache'
 import { usePrayerTimesContext } from '../../display/context/PrayerTimesContext'
 import TimeUntil from './TimeUntil'
 
@@ -10,6 +15,7 @@ const ICON_MAP: Record<string, string> = {
   Fajr: '/Icons/icon-fajr.svg',
   Sunrise: '/Icons/icon-sunrise.svg',
   Dhuhr: '/Icons/icon-dhuhr.svg',
+  "Jumu'ah": '/Icons/icon-dhuhr.svg',
   Asr: '/Icons/icon-asr.svg',
   Maghrib: '/Icons/icon-maghrib.svg',
   Isha: '/Icons/icon-isha.svg',
@@ -34,22 +40,46 @@ type Event = {
   type: 'prayer' | 'sunrise'
 }
 
-function toDate(timeString: string): Date {
+// Prayer times are the masjid's wall clock, whatever time zone the visitor's device is in.
+function toDate(timeString: string, dayOffset = 0): Date {
   const [hours, minutes] = timeString.split(':').map(Number)
-  const date = new Date()
-  date.setHours(hours, minutes, 0, 0)
-  return date
+  return mosqueTimeOnDate(hours, minutes, new Date(), dayOffset)
+}
+
+/** After Isha, the countdown points at tomorrow's Fajr. Its time is fetched only then. */
+function useTomorrowFajr(enabled: boolean): NextPrayer | null {
+  const [fajr, setFajr] = useState<{ date: string; time: string } | null>(null)
+  const tomorrow = enabled ? getTomorrowDateString() : null
+
+  useEffect(() => {
+    if (!tomorrow || fajr?.date === tomorrow) return
+    let cancelled = false
+    const cached = readTimetable(tomorrow)
+    if (cached) {
+      setFajr({ date: tomorrow, time: cached.fajrJamaat })
+      return
+    }
+    getPrayerTimesByDate(tomorrow)
+      .then(times => { if (!cancelled && times) setFajr({ date: tomorrow, time: times.fajrJamaat }) })
+      .catch(error => console.warn("[PrayerTimeline] couldn't load tomorrow's Fajr:", error))
+    return () => { cancelled = true }
+  }, [tomorrow, fajr?.date])
+
+  if (!tomorrow || fajr?.date !== tomorrow) return null
+  return { name: 'Fajr', time: fajr.time, at: toDate(fajr.time, 1) }
 }
 
 export default function PrayerTimeline() {
-  const { prayerTimes: times, isLoading, error } = usePrayerTimesContext()
+  const { prayerTimes: times, jumuahTimes, isLoading, error } = usePrayerTimesContext()
   const isError = !!error
-  const [now, setNow] = useState(new Date())
+  // No clock until mounted: the server render (cached for minutes) must match the first browser render.
+  const [now, setNow] = useState<Date | null>(null)
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const innerRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    setNow(new Date())
     const id = setInterval(() => setNow(new Date()), TICK_INTERVAL)
     return () => clearInterval(id)
   }, [])
@@ -57,10 +87,12 @@ export default function PrayerTimeline() {
   const { events, range } = useMemo(() => {
     if (!times) return { events: [], range: null }
 
+    // On Fridays Jumu'ah takes Dhuhr's place.
+    const midday = isFriday() ? { name: "Jumu'ah", time: getJumuahTime(new Date(), jumuahTimes) } : { name: 'Dhuhr', time: times.dhuhrJamaat }
     const nextEvents: Event[] = [
       { name: 'Fajr', type: 'prayer', timeString: times.fajrJamaat, time: toDate(times.fajrJamaat) },
       { name: 'Sunrise', type: 'sunrise', timeString: times.sunrise, time: toDate(times.sunrise) },
-      { name: 'Dhuhr', type: 'prayer', timeString: times.dhuhrJamaat, time: toDate(times.dhuhrJamaat) },
+      { name: midday.name, type: 'prayer', timeString: midday.time, time: toDate(midday.time) },
       { name: 'Asr', type: 'prayer', timeString: times.asrJamaat, time: toDate(times.asrJamaat) },
       { name: 'Maghrib', type: 'prayer', timeString: times.maghrib, time: toDate(times.maghrib) },
       { name: 'Isha', type: 'prayer', timeString: times.ishaJamaat, time: toDate(times.ishaJamaat) },
@@ -70,7 +102,7 @@ export default function PrayerTimeline() {
     const end = new Date(nextEvents[nextEvents.length - 1].time.getTime() + POST_EVENT_HOURS * 3_600_000)
 
     return { events: nextEvents, range: { start, end } }
-  }, [times])
+  }, [times, jumuahTimes])
 
   const totalMs = useMemo(() => {
     if (!range) return 0
@@ -88,7 +120,7 @@ export default function PrayerTimeline() {
   }, [range, totalMs])
 
   useEffect(() => {
-    if (!range || !scrollRef.current || !innerRef.current) return
+    if (!range || !now || !scrollRef.current || !innerRef.current) return
 
     const container = scrollRef.current
     const width = innerRef.current.scrollWidth
@@ -98,10 +130,9 @@ export default function PrayerTimeline() {
     container.scrollTo({ left: scrollPos - container.offsetWidth / 2, behavior: 'auto' })
   }, [now, range])
 
-  const nextEvent = useMemo(
-    () => events.find(event => event.time.getTime() > now.getTime()),
-    [events, now]
-  )
+  const todaysNext = useMemo(() => (now ? getNextPrayer(times, now, jumuahTimes) : null), [times, now, jumuahTimes])
+  const tomorrowsFajr = useTomorrowFajr(Boolean(now && times && !todaysNext))
+  const nextEvent = todaysNext ?? tomorrowsFajr
 
   if (isError) {
     return (
@@ -111,7 +142,7 @@ export default function PrayerTimeline() {
     )
   }
 
-  if (isLoading || !range) {
+  if (isLoading || !range || !now) {
     return (
       <div className="animate-pulse py-12">
         <div className="h-16 rounded" style={{ backgroundColor: 'var(--skeleton-bg)' }} />
@@ -125,8 +156,9 @@ export default function PrayerTimeline() {
   )
 
   return (
-    <>
-      <div ref={scrollRef} tabIndex={0} role="region" aria-label="Prayer timeline; scroll horizontally to see all prayers" className="overflow-x-auto touch-pan-x overflow-y-hidden py-12">
+    <div className="flex flex-1 flex-col">
+      {/* The track needs width; on phones the table above already lists every time. */}
+      <div ref={scrollRef} role="img" aria-label="Today's prayers on a timeline" className="prayer-timeline-track hidden overflow-x-auto overflow-y-hidden py-12 sm:block">
         <div ref={innerRef} className="relative w-full min-w-[600px] py-6">
           <div
             style={{
@@ -215,13 +247,27 @@ export default function PrayerTimeline() {
         </div>
       </div>
 
+      <div className="prayer-next-panel">
+        <p className="eyebrow">Next jama&apos;at</p>
+        {nextEvent ? (
+          <>
+            <p className="prayer-next-line">
+              <span className="text-[var(--accent-color)]">{nextEvent.name}</span>
+              {nextEvent === tomorrowsFajr ? ' tomorrow' : ''} at {nextEvent.time}
+            </p>
+            <TimeUntil eventName={nextEvent.name} eventTime={nextEvent.at} showLabel={false} />
+          </>
+        ) : (
+          <>
+            <p className="prayer-next-line">All of today&apos;s prayers have been prayed</p>
+            <p className="text-sm text-[var(--text-muted)]">Tomorrow&apos;s Fajr time will appear here shortly.</p>
+          </>
+        )}
+      </div>
+
       <p className="mt-4 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
         Maghrib is prayed at the Athaan. Use the Jama&apos;at column for congregational times.
       </p>
-
-      <div className="mt-6 flex flex-col items-center space-y-2">
-        {nextEvent && <TimeUntil eventName={nextEvent.name} eventTime={nextEvent.time} />}
-      </div>
-    </>
+    </div>
   )
 }

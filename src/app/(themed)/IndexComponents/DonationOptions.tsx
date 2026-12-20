@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronRight,
   HeartHandshake,
@@ -33,6 +33,10 @@ export default function DonationOptions({
   const [checkoutError, setCheckoutError] = useState<string | null>(null)
   const [checkoutStatus, setCheckoutStatus] = useState<string | null>(null)
   const [redirecting, setRedirecting] = useState(false)
+  const [showAmountError, setShowAmountError] = useState(false)
+  const amountInputRef = useRef<HTMLInputElement>(null)
+  const amountId = `donation-amount-${variant}`
+  const amountHelpId = `${amountId}-help`
 
   const donationAmount = useMemo(() => {
     const customValue = Number(customAmount)
@@ -40,7 +44,7 @@ export default function DonationOptions({
     return Number.isFinite(customValue) && customValue > 0 ? customValue : 0
   }, [customAmount])
 
-  const canStartCheckout = donationAmount >= MIN_DONATION_AMOUNT && !redirecting
+  const hasValidAmount = donationAmount >= MIN_DONATION_AMOUNT
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -57,11 +61,20 @@ export default function DonationOptions({
 
   const handleCustomAmount = (value: string) => {
     setCustomAmount(sanitizeDonationAmountInput(value))
+    setShowAmountError(false)
     resetCheckoutMessages()
   }
 
   const handleStripeCheckout = async () => {
     resetCheckoutMessages()
+
+    // The button stays enabled so a tap always explains itself instead of doing nothing.
+    if (!hasValidAmount) {
+      setShowAmountError(true)
+      amountInputRef.current?.focus()
+      return
+    }
+
     setRedirecting(true)
 
     try {
@@ -112,7 +125,7 @@ export default function DonationOptions({
               Support Al Judi Masjid
             </h2>
           </div>
-          <span className="inline-flex h-12 w-12 items-center justify-center rounded-md bg-[var(--accent-color)] text-[var(--background-end)]">
+          <span className="inline-flex h-12 w-12 items-center justify-center rounded-md bg-[var(--surface-soft)] text-[var(--accent-color)]" aria-hidden="true">
             <HeartHandshake className="h-6 w-6" />
           </span>
         </div>
@@ -122,20 +135,25 @@ export default function DonationOptions({
           continue to Stripe for secure payment.
         </p>
 
-        <div className="mt-7 grid gap-5">
+        <div className="mt-7 grid gap-5 md:grid-cols-2 md:gap-x-8">
           <div>
             <label
-              htmlFor={`donation-amount-${variant}`}
+              htmlFor={amountId}
               className="text-sm font-semibold text-[var(--text-color)]"
             >
               Donation amount
             </label>
-            <span className="mt-3 flex h-12 items-center overflow-hidden rounded-lg border border-[var(--secondary-color)] bg-[var(--background-end)] focus-within:border-[var(--accent-color)] focus-within:ring-2 focus-within:ring-[var(--accent-color)]/20">
+            <span className={`mt-3 flex h-12 items-center overflow-hidden rounded-lg border bg-[var(--background-end)] focus-within:border-[var(--accent-color)] focus-within:ring-2 focus-within:ring-[var(--accent-color)]/20 ${
+              showAmountError ? 'border-[var(--accent-color)]' : 'border-[var(--secondary-color)]'
+            }`}>
               <span className="flex h-full items-center border-r border-[var(--secondary-color)] px-4 text-sm font-bold text-[var(--text-muted)]">
                 GBP
               </span>
               <input
-                id={`donation-amount-${variant}`}
+                ref={amountInputRef}
+                id={amountId}
+                aria-describedby={amountHelpId}
+                aria-invalid={showAmountError || undefined}
                 inputMode="decimal"
                 value={customAmount}
                 onChange={event => handleCustomAmount(event.target.value)}
@@ -143,9 +161,14 @@ export default function DonationOptions({
                 className="min-w-0 flex-1 bg-transparent px-4 text-base font-semibold text-[var(--text-color)] outline-none placeholder:text-[var(--text-muted)]"
               />
             </span>
-            <p className="mt-2 text-xs font-medium text-[var(--text-muted)]">
+            <p id={amountHelpId} className="mt-2 text-xs font-medium text-[var(--text-muted)]">
               Minimum donation: GBP {MIN_DONATION_AMOUNT}.
             </p>
+            {showAmountError && (
+              <p role="alert" className="mt-2 text-sm font-semibold text-[var(--accent-color)]">
+                Enter an amount (minimum GBP {MIN_DONATION_AMOUNT}) to continue.
+              </p>
+            )}
           </div>
 
           <div>
@@ -167,8 +190,8 @@ export default function DonationOptions({
                     }}
                     className={`h-11 rounded-md text-sm font-semibold transition ${
                       isActive
-                        ? 'bg-[var(--accent-color)] text-[var(--background-end)] shadow-sm'
-                        : 'text-[var(--text-color)] hover:bg-[var(--background-start)]'
+                        ? 'bg-[var(--surface-soft)] text-[var(--accent-color)] shadow-sm ring-1 ring-[var(--accent-color)]'
+                        : 'text-[var(--text-muted)] hover:bg-[var(--surface-soft)] hover:text-[var(--text-color)]'
                     }`}
                   >
                     {option.label}
@@ -178,7 +201,7 @@ export default function DonationOptions({
             </div>
           </div>
 
-          <div>
+          <div className="md:col-start-2 md:row-span-2 md:row-start-1">
             <p className="text-sm font-semibold text-[var(--text-color)]">
               Payment link
             </p>
@@ -191,9 +214,9 @@ export default function DonationOptions({
 
               <button
                 type="button"
-                disabled={!canStartCheckout}
+                disabled={redirecting}
                 onClick={handleStripeCheckout}
-                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--accent-color)] px-5 py-3 font-semibold text-[var(--background-end)] transition hover:-translate-y-0.5 hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-60"
+                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--accent-color)] px-5 py-3 font-semibold text-[var(--background-end)] transition hover:-translate-y-0.5 hover:shadow-lg disabled:translate-y-0 disabled:bg-[var(--surface-soft)] disabled:text-[var(--text-muted)] disabled:shadow-none"
               >
                 {redirecting ? (
                   <>

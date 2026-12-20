@@ -1,0 +1,15 @@
+rules_version = '2';
+
+// Timetable images are public to read (they are linked from the website). Only signed-in
+// admins may upload or delete them, and only images up to 5 MB.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /timetables/{file} {
+      allow read: if true;
+      allow create, update: if request.auth != null
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg)');
+      allow delete: if request.auth != null;
+    }
+  }
+}
