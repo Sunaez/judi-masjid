@@ -105,7 +105,7 @@ export default function PrayerTimesTable({
     const monthName = new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, 1)))
     const label = timetable?.label ?? `${isRamadan ? 'Ramadan' : monthName} ${year} timetable`
     if (timetable) {
-      return { viewHref: timetableHref(timetable.version), downloadHref: timetableHref(timetable.version, true), downloadName: '', label, year }
+      return { viewHref: timetableHref(timetable.version), downloadHref: timetableHref(timetable.version, true), downloadName: timetable.fileName, label, year }
     }
     const fileName = isRamadan ? `R-${year}.jpg` : `${String(month).padStart(2, '0')}-${year}.jpg`
     return { viewHref: `/Timetables/${fileName}`, downloadHref: `/Timetables/${fileName}`, downloadName: fileName, label, year }
@@ -119,7 +119,7 @@ export default function PrayerTimesTable({
       <TimetablePreview imageSrc={file.viewHref} label={file.label} />
       <a
         href={file.downloadHref}
-        // Same origin, so the browser saves it under this name (/timetable also sends one).
+        // The uploaded file's own name (/timetable sends the same name in its headers).
         download={file.downloadName}
         className="aero-button aero-button-secondary prayer-table-download"
       >

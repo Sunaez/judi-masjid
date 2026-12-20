@@ -28,10 +28,20 @@ initializeApp({
 const db = getFirestore()
 const bucket = getStorage().bucket()
 
-// Same naming as src/lib/timetableFile.ts.
-function downloadName(label, contentType) {
-  const slug = String(label ?? '').trim().replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'Monthly'
-  return `Al-Judi-Timetable-${slug}.${contentType === 'image/png' ? 'png' : 'jpg'}`
+// Same naming as src/lib/timetableFile.ts: the uploaded file's own name (originalName).
+function fileName(originalName, label, contentType) {
+  const extension = contentType === 'image/png' ? '.png' : '.jpg'
+  const clean = value => String(value ?? '').split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f"]/g, '').replace(/\s+/g, ' ').trim()
+  const uploaded = clean(originalName)
+  const fits = contentType === 'image/png' ? /\.png$/i : /\.jpe?g$/i
+  if (uploaded && fits.test(uploaded)) return uploaded
+  return `${(uploaded || clean(label) || 'Timetable').replace(/\.(jpe?g|png)$/i, '')}${extension}`
+}
+
+function contentDisposition(name) {
+  const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_')
+  const encoded = encodeURIComponent(name).replace(/['()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`
 }
 
 const snapshot = await db.collection('timetables').get()
@@ -54,7 +64,7 @@ for (const doc of snapshot.docs) {
   await file.save(bytes, {
     contentType,
     metadata: {
-      contentDisposition: `attachment; filename="${downloadName(data.label, contentType)}"`,
+      contentDisposition: contentDisposition(fileName(data.originalName, data.label, contentType)),
       cacheControl: 'public, max-age=86400',
     },
   })

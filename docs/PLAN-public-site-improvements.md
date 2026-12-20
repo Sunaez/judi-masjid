@@ -292,7 +292,8 @@ for `getJumuahTime` across both clock changes, `formatIslamicDate` (20 Dec 2026 
 - **Timetables:** uploads go to Storage at `timetables/{docId}.jpg|png` (the `{yyyy}-{mm}` naming was dropped: a
   re-upload for the same month would overwrite the live file). The site links to a same-origin route,
   `src/app/timetable/route.ts`, which serves the active timetable from Storage **or** decodes an older base64 upload, so
-  old uploads keep working before the migration. `?download=1` sends it as `Al-Judi-Timetable-<Label>.jpg`; 404 when
+  old uploads keep working before the migration. `?download=1` sends it under **the name of the file uploaded in admin** (`originalName`, or the label if a record has
+  none), so every new timetable downloads under its own name; 404 when
   nothing is active, 502 when Firebase is unreachable; CDN-cached for 10 minutes. Links carry `?v=<docId>`, so a newly
   activated timetable gets a fresh URL. Pages learn only the label and id (field-mask query in
   `src/lib/server/activeTimetable.ts`), so base64 never reaches the HTML.

@@ -1,14 +1,17 @@
 // Server-side reads of the active monthly timetable (timetables where active && !archived).
 //
-// Pages only need to know *whether* there is one and its label, so that query asks for the
-// label alone (a field mask): old documents that still hold the image as base64 never reach
+// Pages only need to know *whether* there is one, its label and file name, so that query asks
+// for those alone (a field mask): old documents that still hold the image as base64 never reach
 // the HTML. The image itself is served by the /timetable route, which reads it from Firebase
 // Storage (new uploads) or decodes the legacy base64 (`imageData`, from before the move).
 import { PRAYER_TIMES_REVALIDATE_SECONDS } from '@/lib/server/prayerTimes'
 import { SITE_SETTINGS_CACHE_TAG } from '@/lib/server/jumuahTimes'
+import { timetableFileName } from '@/lib/timetableFile'
 
 export interface PublicTimetable {
   label: string
+  /** The name the file downloads as: the uploaded file's own name. */
+  fileName: string
   /** The document id: added to the link so a newly activated timetable gets a fresh URL past caches. */
   version: string
 }
@@ -16,7 +19,7 @@ export interface PublicTimetable {
 export interface TimetableImage {
   body: ArrayBuffer
   contentType: string
-  label: string
+  fileName: string
 }
 
 type RestFields = Record<string, { stringValue?: string }>
@@ -71,11 +74,17 @@ function labelOf(fields: RestFields | undefined) {
 /** For pages: the active timetable's label, or null if there is none. Never throws. */
 export async function getActiveTimetableLink(): Promise<PublicTimetable | null> {
   try {
-    const result = await queryActive(['label'], {
+    const result = await queryActive(['label', 'originalName', 'contentType'], {
       next: { revalidate: PRAYER_TIMES_REVALIDATE_SECONDS, tags: [SITE_SETTINGS_CACHE_TAG] },
     })
     const document = result?.document
-    return document ? { label: labelOf(document.fields), version: document.name.split('/').pop() ?? '' } : null
+    if (!document) return null
+    const fields = document.fields
+    return {
+      label: labelOf(fields),
+      fileName: timetableFileName(fields?.originalName?.stringValue, fields?.label?.stringValue, fields?.contentType?.stringValue ?? 'image/jpeg'),
+      version: document.name.split('/').pop() ?? '',
+    }
   } catch (error) {
     console.warn('[activeTimetable] server read failed:', error instanceof Error ? error.message : error)
     return null
@@ -88,20 +97,18 @@ export async function getActiveTimetableLink(): Promise<PublicTimetable | null> 
  * Throws if Firestore or Storage can't be reached, so the route can answer 502, not 404.
  */
 export async function getActiveTimetableImage(): Promise<TimetableImage | null> {
-  const result = await queryActive(['label', 'url', 'contentType'], { cache: 'no-store' })
+  const result = await queryActive(['label', 'originalName', 'url', 'contentType'], { cache: 'no-store' })
   if (!result?.document) return null
   const { fields, name } = result.document
-  const label = labelOf(fields)
+  const nameFor = (contentType: string) =>
+    timetableFileName(fields?.originalName?.stringValue, fields?.label?.stringValue, contentType)
   const url = fields?.url?.stringValue
 
   if (url && /^https?:\/\//.test(url)) {
     const image = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS) })
     if (!image.ok) throw new Error(`Storage HTTP ${image.status}`)
-    return {
-      body: await image.arrayBuffer(),
-      contentType: image.headers.get('content-type') || fields?.contentType?.stringValue || 'image/jpeg',
-      label,
-    }
+    const contentType = image.headers.get('content-type') || fields?.contentType?.stringValue || 'image/jpeg'
+    return { body: await image.arrayBuffer(), contentType, fileName: nameFor(contentType) }
   }
 
   // Legacy upload: the image is a base64 data URL on the document itself.
@@ -114,9 +121,10 @@ export async function getActiveTimetableImage(): Promise<TimetableImage | null> 
   const match = data?.match(DATA_URL)
   if (!match) return null
   const bytes = Buffer.from(match[2], 'base64')
+  const contentType = match[1] === 'image/jpg' ? 'image/jpeg' : match[1]
   return {
     body: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
-    contentType: match[1] === 'image/jpg' ? 'image/jpeg' : match[1],
-    label,
+    contentType,
+    fileName: nameFor(contentType),
   }
 }

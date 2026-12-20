@@ -31,32 +31,33 @@ describe('GET /timetable', () => {
   it('serves an upload from Storage inline, and as a named attachment with ?download=1', async () => {
     fetchMock.mockImplementation(async (url: string) =>
       url.includes('runQuery')
-        ? queryResponse({ label: 'December 2026', url: 'https://firebasestorage.googleapis.com/v0/b/x/o/timetables%2Fabc123.jpg?alt=media' })
+        ? queryResponse({ label: 'December 2026', originalName: 'December 2026 Timetable.jpg', url: 'https://firebasestorage.googleapis.com/v0/b/x/o/timetables%2Fabc123.jpg?alt=media' })
         : new Response(jpeg, { headers: { 'Content-Type': 'image/jpeg' } })
     )
 
     const inline = await GET(new Request('http://localhost/timetable?v=abc123'))
     expect(inline.status).toBe(200)
     expect(inline.headers.get('content-type')).toBe('image/jpeg')
-    expect(inline.headers.get('content-disposition')).toBe('inline; filename="Al-Judi-Timetable-December-2026.jpg"')
+    expect(inline.headers.get('content-disposition')).toMatch(/^inline; filename="December 2026 Timetable.jpg"/)
     expect(Buffer.from(await inline.arrayBuffer())).toEqual(jpeg)
 
     const download = await GET(new Request('http://localhost/timetable?v=abc123&download=1'))
-    expect(download.headers.get('content-disposition')).toBe('attachment; filename="Al-Judi-Timetable-December-2026.jpg"')
+    expect(download.headers.get('content-disposition')).toMatch(/^attachment; filename="December 2026 Timetable.jpg"/)
     expect(download.headers.get('cache-control')).toMatch(/s-maxage=600/)
   })
 
   it('decodes an older upload stored as base64 in Firestore', async () => {
     fetchMock.mockImplementation(async (url: string) =>
       url.includes('runQuery')
-        ? queryResponse({ label: 'November 2026' })
+        ? queryResponse({ label: 'November 2026', originalName: 'nov-timetable.png' })
         : { ok: true, status: 200, json: async () => ({ fields: { imageData: { stringValue: `data:image/jpeg;base64,${jpeg.toString('base64')}` } } }) }
     )
 
     const response = await GET(new Request('http://localhost/timetable?download=1'))
     expect(response.status).toBe(200)
     expect(fetchMock.mock.calls[1][0]).toBe(`https://firestore.googleapis.com/v1/${docName}?mask.fieldPaths=imageData`)
-    expect(response.headers.get('content-disposition')).toBe('attachment; filename="Al-Judi-Timetable-November-2026.jpg"')
+    // Older uploads were re-encoded as JPEG, so the extension follows the bytes.
+    expect(response.headers.get('content-disposition')).toMatch(/^attachment; filename="nov-timetable.jpg"/)
     expect(Buffer.from(await response.arrayBuffer())).toEqual(jpeg)
   })
 

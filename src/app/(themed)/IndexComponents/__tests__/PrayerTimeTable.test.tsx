@@ -37,7 +37,7 @@ const basePrayerTimes = {
 let mockIsRamadan = false
 let mockError: string | null = null
 let mockTimesDate = '18/02/2026'
-let mockTimetable: { label: string; version: string } | null = null
+let mockTimetable: { label: string; fileName: string; version: string } | null = null
 
 jest.mock('../../../display/context/PrayerTimesContext', () => ({
   usePrayerTimesContext: () => ({
@@ -90,16 +90,16 @@ describe('PrayerTimeTable', () => {
   })
 
   it('links to /timetable for the published timetable, old upload or new', () => {
-    mockTimetable = { label: 'December 2026', version: 'abc123' }
+    mockTimetable = { label: 'December 2026', fileName: 'December 2026 Timetable.jpg', version: 'abc123' }
     render(<PrayerTimeTable />)
     const download = screen.getByText(/Download December 2026$/).closest('a')
     expect(download).toHaveAttribute('href', '/timetable?v=abc123&download=1')
-    expect(download).toHaveAttribute('download', '')
+    expect(download).toHaveAttribute('download', 'December 2026 Timetable.jpg')
     expect(global.fetch).not.toHaveBeenCalled()
   })
 
   it('previews the timetable in a dialog with a full-size link', async () => {
-    mockTimetable = { label: 'December 2026', version: 'abc123' }
+    mockTimetable = { label: 'December 2026', fileName: 'December 2026 Timetable.jpg', version: 'abc123' }
     render(<PrayerTimeTable />)
     await act(async () => { screen.getByRole('button', { name: /View timetable/i }).click() })
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
@@ -109,7 +109,7 @@ describe('PrayerTimeTable', () => {
 
   it("still offers the timetable when today's times fail to load", () => {
     mockError = 'offline'
-    mockTimetable = { label: 'December 2026', version: 'abc123' }
+    mockTimetable = { label: 'December 2026', fileName: 'December 2026 Timetable.jpg', version: 'abc123' }
     render(<PrayerTimeTable />)
     expect(screen.getByText('Failed to load prayer times')).toBeInTheDocument()
     expect(screen.getByText(/Download December 2026$/).closest('a')).toHaveAttribute('href', '/timetable?v=abc123&download=1')

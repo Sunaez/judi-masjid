@@ -20,9 +20,7 @@ import { getApp } from 'firebase/app';
 import { deleteObject, getDownloadURL, getStorage, ref, uploadBytesResumable } from 'firebase/storage';
 import { db } from '../firebase';
 import { refreshPublicPages } from '../refreshPublicPages';
-import { timetableDownloadName } from '../timetableFile';
-
-export { timetableDownloadName };
+import { contentDisposition, timetableFileName } from '../timetableFile';
 
 // ---------- Types ----------
 
@@ -80,8 +78,8 @@ export async function uploadTimetable(
 
   const task = uploadBytesResumable(objectRef, file, {
     contentType,
-    // Makes the link download (with a readable name) instead of opening the image.
-    contentDisposition: `attachment; filename="${timetableDownloadName(label, contentType)}"`,
+    // Direct Storage links download under the uploaded file's own name.
+    contentDisposition: contentDisposition('attachment', timetableFileName(file.name, label, contentType)),
     cacheControl: 'public, max-age=86400',
   });
   task.on('state_changed', (snapshot) => {

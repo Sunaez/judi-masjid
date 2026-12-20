@@ -1,11 +1,12 @@
 // The active monthly timetable image, on the site's own origin so the "Download" link can name
 // the file and the preview can open it inline. Works for uploads in Firebase Storage and for
-// older uploads stored as base64 in Firestore. `?download=1` sends it as an attachment.
+// older uploads stored as base64 in Firestore. `?download=1` sends it as an attachment named
+// after the file uploaded in admin, so every new timetable downloads under its own name.
 //
 // 404 when no timetable is active (never another month's file); 502 when Firebase can't be
 // reached. Cached by the CDN for 10 minutes, like the pages that link to it.
 import { getActiveTimetableImage } from '@/lib/server/activeTimetable'
-import { timetableDownloadName } from '@/lib/timetableFile'
+import { contentDisposition } from '@/lib/timetableFile'
 
 export const dynamic = 'force-dynamic'
 
@@ -32,12 +33,12 @@ export async function GET(request: Request) {
     })
   }
 
-  const fileName = timetableDownloadName(image.label, image.contentType)
   return new Response(image.body, {
     headers: {
       'Content-Type': image.contentType,
       'Content-Length': String(image.body.byteLength),
-      'Content-Disposition': `${download ? 'attachment' : 'inline'}; filename="${fileName}"`,
+      // Saved under the name of the file uploaded in admin.
+      'Content-Disposition': contentDisposition(download ? 'attachment' : 'inline', image.fileName),
       'Cache-Control': CACHE_HEADER,
       'X-Content-Type-Options': 'nosniff',
     },

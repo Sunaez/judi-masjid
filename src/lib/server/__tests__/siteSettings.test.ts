@@ -34,10 +34,10 @@ describe("server reads for Jumu'ah times and the active timetable", () => {
   })
 
   it('tells pages only the label and id of the active timetable, never the image', async () => {
-    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => [{ document: { name: 'projects/judi-test/databases/(default)/documents/timetables/abc123', fields: { label: { stringValue: 'December 2026' } } } }] })
-    await expect(getActiveTimetableLink()).resolves.toEqual({ label: 'December 2026', version: 'abc123' })
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => [{ document: { name: 'projects/judi-test/databases/(default)/documents/timetables/abc123', fields: { label: { stringValue: 'December 2026' }, originalName: { stringValue: 'Dec 2026.jpg' } } } }] })
+    await expect(getActiveTimetableLink()).resolves.toEqual({ label: 'December 2026', fileName: 'Dec 2026.jpg', version: 'abc123' })
     const body = JSON.parse(fetchMock.mock.calls[0][1].body)
-    expect(body.structuredQuery.select.fields).toEqual([{ fieldPath: 'label' }])
+    expect(body.structuredQuery.select.fields).toEqual([{ fieldPath: 'label' }, { fieldPath: 'originalName' }, { fieldPath: 'contentType' }])
     expect(fetchMock.mock.calls[0][0]).toMatch(/documents:runQuery$/)
   })
 
