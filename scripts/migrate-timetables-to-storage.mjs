@@ -28,7 +28,7 @@ initializeApp({
 const db = getFirestore()
 const bucket = getStorage().bucket()
 
-// Same naming as src/lib/firebase/timetableStorage.ts.
+// Same naming as src/lib/timetableFile.ts.
 function downloadName(label, contentType) {
   const slug = String(label ?? '').trim().replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'Monthly'
   return `Al-Judi-Timetable-${slug}.${contentType === 'image/png' ? 'png' : 'jpg'}`

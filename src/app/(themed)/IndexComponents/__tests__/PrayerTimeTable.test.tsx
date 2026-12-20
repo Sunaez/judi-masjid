@@ -35,8 +35,9 @@ const basePrayerTimes = {
 }
 
 let mockIsRamadan = false
+let mockError: string | null = null
 let mockTimesDate = '18/02/2026'
-let mockTimetable: { url: string; label: string } | null = null
+let mockTimetable: { label: string; version: string } | null = null
 
 jest.mock('../../../display/context/PrayerTimesContext', () => ({
   usePrayerTimesContext: () => ({
@@ -45,7 +46,7 @@ jest.mock('../../../display/context/PrayerTimesContext', () => ({
     jumuahTimes: { winter: '12:45', summer: '13:30' },
     timetable: mockTimetable,
     isLoading: false,
-    error: null,
+    error: mockError,
     isRamadan: mockIsRamadan,
     isRamadanPeriod: mockIsRamadan,
     isFirstTenRamadanDays: false,
@@ -62,6 +63,7 @@ describe('PrayerTimeTable', () => {
     mockIsRamadan = false
     mockTimesDate = '18/02/2026'
     mockTimetable = null
+    mockError = null
     global.fetch = jest.fn(() => Promise.resolve({ ok: true })) as unknown as typeof fetch
   })
 
@@ -69,28 +71,48 @@ describe('PrayerTimeTable', () => {
     jest.useRealTimers()
   })
 
-  it('uses month-based timetable naming outside Ramadan', () => {
+  it('offers the bundled monthly file to view and download when nothing is published', () => {
     render(<PrayerTimeTable />)
 
     const downloadLink = screen.getByText(/Download February 2026 timetable/i).closest('a')
     expect(downloadLink).toHaveAttribute('href', '/Timetables/02-2026.jpg')
     expect(downloadLink).toHaveAttribute('download', '02-2026.jpg')
+    expect(screen.getByRole('button', { name: /View timetable/i })).toBeInTheDocument()
     expect(screen.queryByText('Ramadan Mubarak')).not.toBeInTheDocument()
-    expect(screen.queryByText(/View timetable/i)).not.toBeInTheDocument()
   })
 
-  it('hides the download when this month has no bundled file', async () => {
+  it('hides the timetable buttons when this month has no bundled file', async () => {
     global.fetch = jest.fn(() => Promise.resolve({ ok: false })) as unknown as typeof fetch
     render(<PrayerTimeTable />)
     await act(async () => { await Promise.resolve() })
     expect(screen.queryByText(/Download February/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /View timetable/i })).not.toBeInTheDocument()
   })
 
-  it('links to the uploaded timetable in Storage when there is one', () => {
-    mockTimetable = { url: 'https://firebasestorage.googleapis.com/v0/b/x/o/timetables%2Fa.jpg?alt=media', label: 'February 2026' }
+  it('links to /timetable for the published timetable, old upload or new', () => {
+    mockTimetable = { label: 'December 2026', version: 'abc123' }
     render(<PrayerTimeTable />)
-    expect(screen.getByText(/Download February 2026$/).closest('a')).toHaveAttribute('href', mockTimetable.url)
+    const download = screen.getByText(/Download December 2026$/).closest('a')
+    expect(download).toHaveAttribute('href', '/timetable?v=abc123&download=1')
+    expect(download).toHaveAttribute('download', '')
     expect(global.fetch).not.toHaveBeenCalled()
+  })
+
+  it('previews the timetable in a dialog with a full-size link', async () => {
+    mockTimetable = { label: 'December 2026', version: 'abc123' }
+    render(<PrayerTimeTable />)
+    await act(async () => { screen.getByRole('button', { name: /View timetable/i }).click() })
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByAltText('December 2026')).toHaveAttribute('src', '/timetable?v=abc123')
+    expect(screen.getByRole('link', { name: /Open full size/i })).toHaveAttribute('href', '/timetable?v=abc123')
+  })
+
+  it("still offers the timetable when today's times fail to load", () => {
+    mockError = 'offline'
+    mockTimetable = { label: 'December 2026', version: 'abc123' }
+    render(<PrayerTimeTable />)
+    expect(screen.getByText('Failed to load prayer times')).toBeInTheDocument()
+    expect(screen.getByText(/Download December 2026$/).closest('a')).toHaveAttribute('href', '/timetable?v=abc123&download=1')
   })
 
   it('shows the Ramadan banner and the timetable image once, with a single download link', () => {

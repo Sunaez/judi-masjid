@@ -249,8 +249,8 @@ export default function ManageTimetables({
           </span>
         </div>
         {!t.url && (
-          <p className="mt-2 text-xs text-[var(--status-warning,var(--text-muted))]">
-            Old upload: not offered for download on the website. Upload it again (or run the migration script) to fix.
+          <p className="mt-2 text-xs text-[var(--text-muted)]">
+            Older upload, stored in the database. It still works on the website; the migration script moves it to Storage.
           </p>
         )}
 

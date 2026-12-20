@@ -33,18 +33,18 @@ describe("server reads for Jumu'ah times and the active timetable", () => {
     await expect(getJumuahTimes()).resolves.toEqual({ winter: '12:45', summer: '13:30' })
   })
 
-  it('asks only for the url and label of the active timetable', async () => {
-    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => [{ document: { fields: { url: { stringValue: 'https://firebasestorage.googleapis.com/x' }, label: { stringValue: 'December 2026' } } } }] })
-    await expect(getActiveTimetableLink()).resolves.toEqual({ url: 'https://firebasestorage.googleapis.com/x', label: 'December 2026' })
+  it('tells pages only the label and id of the active timetable, never the image', async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => [{ document: { name: 'projects/judi-test/databases/(default)/documents/timetables/abc123', fields: { label: { stringValue: 'December 2026' } } } }] })
+    await expect(getActiveTimetableLink()).resolves.toEqual({ label: 'December 2026', version: 'abc123' })
     const body = JSON.parse(fetchMock.mock.calls[0][1].body)
-    expect(body.structuredQuery.select.fields).toEqual([{ fieldPath: 'url' }, { fieldPath: 'label' }])
+    expect(body.structuredQuery.select.fields).toEqual([{ fieldPath: 'label' }])
     expect(fetchMock.mock.calls[0][0]).toMatch(/documents:runQuery$/)
   })
 
-  it('ignores a legacy timetable without a Storage URL', async () => {
-    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => [{ document: { fields: { label: { stringValue: 'Old' } } } }] })
+  it('returns null when no timetable is active, or the read fails', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => [{ readTime: 'x' }] })
     await expect(getActiveTimetableLink()).resolves.toBeNull()
-    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => [{ readTime: 'x' }] })
+    fetchMock.mockRejectedValueOnce(new Error('offline'))
     await expect(getActiveTimetableLink()).resolves.toBeNull()
   })
 })

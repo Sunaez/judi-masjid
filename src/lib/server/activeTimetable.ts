@@ -1,60 +1,122 @@
-// Server-side read of the active monthly timetable's download link. Only the URL and label are
-// requested (a field mask), so old documents that still hold a base64 image never reach the
-// page. Documents without a Storage URL are ignored and the page falls back to the static file.
+// Server-side reads of the active monthly timetable (timetables where active && !archived).
+//
+// Pages only need to know *whether* there is one and its label, so that query asks for the
+// label alone (a field mask): old documents that still hold the image as base64 never reach
+// the HTML. The image itself is served by the /timetable route, which reads it from Firebase
+// Storage (new uploads) or decodes the legacy base64 (`imageData`, from before the move).
 import { PRAYER_TIMES_REVALIDATE_SECONDS } from '@/lib/server/prayerTimes'
 import { SITE_SETTINGS_CACHE_TAG } from '@/lib/server/jumuahTimes'
 
 export interface PublicTimetable {
-  url: string
+  label: string
+  /** The document id: added to the link so a newly activated timetable gets a fresh URL past caches. */
+  version: string
+}
+
+export interface TimetableImage {
+  body: ArrayBuffer
+  contentType: string
   label: string
 }
 
-const REQUEST_TIMEOUT_MS = 5_000
+type RestFields = Record<string, { stringValue?: string }>
+interface QueryRow { document?: { name: string; fields?: RestFields } }
 
-function runQueryUrl(): string | null {
+const REQUEST_TIMEOUT_MS = 5_000
+const IMAGE_TIMEOUT_MS = 15_000
+const DEFAULT_LABEL = 'Monthly timetable'
+const DATA_URL = /^data:(image\/(?:png|jpe?g));base64,([A-Za-z0-9+/=]+)$/
+
+function firestoreOrigin(): { origin: string; projectId: string } | null {
   const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim()
   if (!projectId) return null
   const emulator = process.env.FIRESTORE_EMULATOR_HOST?.trim()
-  const origin = emulator ? `http://${emulator}` : 'https://firestore.googleapis.com'
-  return `${origin}/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents:runQuery`
+  return { origin: emulator ? `http://${emulator}` : 'https://firestore.googleapis.com', projectId }
 }
 
 const equals = (field: string, value: boolean) => ({
   fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { booleanValue: value } },
 })
 
-/** Never throws; null when there is no active timetable with a Storage URL. */
-export async function getActiveTimetableLink(): Promise<PublicTimetable | null> {
-  const url = runQueryUrl()
-  if (!url) return null
-
-  try {
-    const response = await fetch(url, {
+/** Runs the active-timetable query asking only for `fields`. Throws on network/HTTP errors. */
+async function queryActive(fields: string[], cache: RequestInit & { next?: { revalidate?: number; tags?: string[] } }) {
+  const target = firestoreOrigin()
+  if (!target) return null
+  const response = await fetch(
+    `${target.origin}/v1/projects/${encodeURIComponent(target.projectId)}/databases/(default)/documents:runQuery`,
+    {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         structuredQuery: {
           from: [{ collectionId: 'timetables' }],
           where: { compositeFilter: { op: 'AND', filters: [equals('active', true), equals('archived', false)] } },
-          select: { fields: [{ fieldPath: 'url' }, { fieldPath: 'label' }] },
+          select: { fields: fields.map(fieldPath => ({ fieldPath })) },
           limit: 1,
         },
       }),
-      next: { revalidate: PRAYER_TIMES_REVALIDATE_SECONDS, tags: [SITE_SETTINGS_CACHE_TAG] },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    })
-    if (!response.ok) {
-      console.warn(`[activeTimetable] server read failed: HTTP ${response.status}`)
-      return null
+      ...cache,
     }
-    const rows = (await response.json()) as { document?: { fields?: Record<string, { stringValue?: string }> } }[]
-    const fields = rows.find(row => row.document)?.document?.fields
-    const link = fields?.url?.stringValue
-    const label = fields?.label?.stringValue?.trim()
-    if (!link || !/^https?:\/\//.test(link)) return null
-    return { url: link, label: label || 'Monthly timetable' }
+  )
+  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  const rows = (await response.json()) as QueryRow[]
+  return { target, document: rows.find(row => row.document)?.document ?? null }
+}
+
+function labelOf(fields: RestFields | undefined) {
+  return fields?.label?.stringValue?.trim() || DEFAULT_LABEL
+}
+
+/** For pages: the active timetable's label, or null if there is none. Never throws. */
+export async function getActiveTimetableLink(): Promise<PublicTimetable | null> {
+  try {
+    const result = await queryActive(['label'], {
+      next: { revalidate: PRAYER_TIMES_REVALIDATE_SECONDS, tags: [SITE_SETTINGS_CACHE_TAG] },
+    })
+    const document = result?.document
+    return document ? { label: labelOf(document.fields), version: document.name.split('/').pop() ?? '' } : null
   } catch (error) {
     console.warn('[activeTimetable] server read failed:', error instanceof Error ? error.message : error)
     return null
+  }
+}
+
+/**
+ * For the /timetable route: the active timetable's image bytes, or null if there is none.
+ * Not cached here (images can exceed the 2 MB data-cache limit); the route sets CDN headers.
+ * Throws if Firestore or Storage can't be reached, so the route can answer 502, not 404.
+ */
+export async function getActiveTimetableImage(): Promise<TimetableImage | null> {
+  const result = await queryActive(['label', 'url', 'contentType'], { cache: 'no-store' })
+  if (!result?.document) return null
+  const { fields, name } = result.document
+  const label = labelOf(fields)
+  const url = fields?.url?.stringValue
+
+  if (url && /^https?:\/\//.test(url)) {
+    const image = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS) })
+    if (!image.ok) throw new Error(`Storage HTTP ${image.status}`)
+    return {
+      body: await image.arrayBuffer(),
+      contentType: image.headers.get('content-type') || fields?.contentType?.stringValue || 'image/jpeg',
+      label,
+    }
+  }
+
+  // Legacy upload: the image is a base64 data URL on the document itself.
+  const legacy = await fetch(`${result.target.origin}/v1/${name}?mask.fieldPaths=imageData`, {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS),
+  })
+  if (!legacy.ok) throw new Error(`HTTP ${legacy.status}`)
+  const data = ((await legacy.json()) as { fields?: RestFields }).fields?.imageData?.stringValue
+  const match = data?.match(DATA_URL)
+  if (!match) return null
+  const bytes = Buffer.from(match[2], 'base64')
+  return {
+    body: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
+    contentType: match[1] === 'image/jpg' ? 'image/jpeg' : match[1],
+    label,
   }
 }

@@ -289,14 +289,22 @@ for `getJumuahTime` across both clock changes, `formatIslamicDate` (20 Dec 2026 
   badge after mount. No Today/Tomorrow toggle (left out; the countdown covers the evening case).
 - **After Isha:** the table stays on today; the countdown fetches tomorrow's Fajr (device cache first) and shows
   "Fajr tomorrow at …". This lives in `PrayerTimeline` rather than the shared hook, so the kiosk is unchanged.
-- **Timetables:** uploads go to Storage at `timetables/{docId}.jpg|png` with `contentDisposition` (the
-  `{yyyy}-{mm}` naming was dropped: a re-upload for the same month would overwrite the live file). The site gets only
-  `url` and `label` through a server-side Firestore query with a field mask (`src/lib/server/activeTimetable.ts`), so legacy
-  base64 never reaches a page, and the public bundle no longer loads the timetable code (home first-load JS 267 → 249 kB).
-  The static `/Timetables/MM-YYYY.jpg` fallback is HEAD-checked and hidden if missing. The preview dialog
-  (`TimetableDownload.tsx`) and the duplicate Ramadan links were removed. Admin shows legacy items with a note.
-  `storage.rules` was added (public read, signed-in writes, images up to 5 MB) and `npm run deploy:rules` now deploys it.
-  Migration: `npm run migrate:timetables -- --dry-run`, then without the flag (needs the Admin SDK variables).
+- **Timetables:** uploads go to Storage at `timetables/{docId}.jpg|png` (the `{yyyy}-{mm}` naming was dropped: a
+  re-upload for the same month would overwrite the live file). The site links to a same-origin route,
+  `src/app/timetable/route.ts`, which serves the active timetable from Storage **or** decodes an older base64 upload, so
+  old uploads keep working before the migration. `?download=1` sends it as `Al-Judi-Timetable-<Label>.jpg`; 404 when
+  nothing is active, 502 when Firebase is unreachable; CDN-cached for 10 minutes. Links carry `?v=<docId>`, so a newly
+  activated timetable gets a fresh URL. Pages learn only the label and id (field-mask query in
+  `src/lib/server/activeTimetable.ts`), so base64 never reaches the HTML.
+  - The card has **View timetable** (preview dialog with "Open full size", loaded on first click) and **Download**.
+    Both still show when today's times fail to load. The dialog's own download button and the duplicate Ramadan links
+    are gone.
+  - If nothing is published, the bundled `/Timetables/MM-YYYY.jpg` is used if a HEAD check finds it; otherwise
+    the buttons are hidden.
+  - `storage.rules` was added (public read, signed-in writes, images up to 5 MB) and `npm run deploy:rules` deploys it.
+    Migration (optional now): `npm run migrate:timetables -- --dry-run`, then without the flag.
+  - *Fix after review:* the first version ignored old uploads and removed the preview dialog, so the live site lost
+    both buttons.
 - **Storage plan:** new projects' default buckets need the Blaze plan. Check the project has a bucket before deploying
   the storage rules; until it does, uploads fail but the site falls back cleanly.
 

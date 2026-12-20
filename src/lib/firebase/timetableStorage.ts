@@ -20,6 +20,9 @@ import { getApp } from 'firebase/app';
 import { deleteObject, getDownloadURL, getStorage, ref, uploadBytesResumable } from 'firebase/storage';
 import { db } from '../firebase';
 import { refreshPublicPages } from '../refreshPublicPages';
+import { timetableDownloadName } from '../timetableFile';
+
+export { timetableDownloadName };
 
 // ---------- Types ----------
 
@@ -64,12 +67,6 @@ export function validateFile(file: File): string | null {
 }
 
 // ---------- Upload ----------
-
-/** "Al-Judi-Timetable-December-2026.jpg": the name visitors' browsers save the file as. */
-export function timetableDownloadName(label: string, contentType: string): string {
-  const slug = label.trim().replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'Monthly';
-  return `Al-Judi-Timetable-${slug}.${contentType === 'image/png' ? 'png' : 'jpg'}`;
-}
 
 export async function uploadTimetable(
   file: File,

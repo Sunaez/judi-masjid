@@ -117,7 +117,9 @@ html.dark .aero-night-sky, html.dark .aero-stars { opacity: 1; }
 .home-prayer-table .prayer-name { display: flex; align-items: center; justify-content: center; gap: 10px; }
 .home-prayer-table .prayer-name svg { width: 21px; height: 21px; color: var(--accent-color); }
 .prayer-table-note { margin-top: 17px; font-size: .75rem; color: var(--text-muted); line-height: 1.7; }
-.prayer-table-download { margin-top: 18px; width: 100%; text-align: center; }
+.prayer-table-actions { display: grid; gap: 10px; margin-top: 18px; }
+.prayer-table-actions .aero-button { width: 100%; justify-content: center; text-align: center; }
+@media (min-width: 640px) { .prayer-table-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); } }
 .prayer-table-date { margin-top: 2px; font-size: .8125rem; color: var(--text-muted); line-height: 1.5; }
 .prayer-table-date time { color: var(--text-color); font-weight: 600; }
 .home-prayer-table .prayer-name > span:not(.prayer-next-badge) { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.25; }
