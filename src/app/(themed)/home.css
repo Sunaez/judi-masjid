@@ -110,15 +110,26 @@ html.dark .aero-night-sky, html.dark .aero-stars { opacity: 1; }
 .prayer-card-heading > svg { color: var(--accent-color); background: var(--surface-soft); padding: 10px; width: 46px; height: 46px; border-radius: 15px; }
 .home-prayer-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .home-prayer-table thead th { text-align: center; padding: 12px 10px; font-size: .75rem; font-weight: 600; color: var(--text-muted); border-bottom: 1px solid var(--border-color); }
-.home-prayer-table tbody th, .home-prayer-table tbody td { padding: 17px 10px; border-bottom: 1px solid var(--border-color); font-size: .95rem; }
+.home-prayer-table tbody th, .home-prayer-table tbody td { padding: 13px 10px; border-bottom: 1px solid var(--border-color); font-size: .95rem; }
 .home-prayer-table tbody th { text-align: center; font-weight: 400; }
 .home-prayer-table tbody td { text-align: center; }
 .home-prayer-table tbody td:last-child { color: var(--accent-color); font-size: 1.125rem; font-weight: 700; background: var(--surface-soft); }
 .home-prayer-table .prayer-name { display: flex; align-items: center; justify-content: center; gap: 10px; }
 .home-prayer-table .prayer-name svg { width: 21px; height: 21px; color: var(--accent-color); }
 .prayer-table-note { margin-top: 17px; font-size: .75rem; color: var(--text-muted); line-height: 1.7; }
-.prayer-table-preview { margin-top: 18px; width: 100%; }
-.prayer-table-download { margin-top: 10px; width: 100%; text-align: center; }
+.prayer-table-download { margin-top: 18px; width: 100%; text-align: center; }
+.prayer-table-date { margin-top: 2px; font-size: .8125rem; color: var(--text-muted); line-height: 1.5; }
+.prayer-table-date time { color: var(--text-color); font-weight: 600; }
+.home-prayer-table .prayer-name > span:not(.prayer-next-badge) { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.25; }
+.prayer-row-note { font-size: .6875rem; color: var(--text-muted); }
+.home-prayer-table .prayer-row-muted th, .home-prayer-table .prayer-row-muted td { color: var(--text-muted); font-size: .875rem; }
+.home-prayer-table .prayer-row-muted td:last-child { color: var(--text-muted); font-size: .875rem; font-weight: 400; background: transparent; }
+.home-prayer-table .prayer-row-muted .prayer-name svg { color: var(--text-muted); }
+.home-prayer-table .prayer-row-jumuah th, .home-prayer-table .prayer-row-jumuah td { border-top: 2px solid var(--border-color); }
+.home-prayer-table .prayer-row-friday th, .home-prayer-table .prayer-row-next th { font-weight: 700; }
+.home-prayer-table .prayer-row-next th, .home-prayer-table .prayer-row-next td:not(:last-child) { background: var(--surface-soft); }
+.home-prayer-table .prayer-row-next th { box-shadow: inset 4px 0 0 var(--accent-color); }
+.prayer-next-badge { font-size: .625rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--background-end); background: var(--accent-color); border-radius: 999px; padding: 2px 7px; }
 .home-site main > section { scroll-margin-top: 120px; }
 .home-site main :where(article, section, div, a).rounded-lg { border-radius: 20px; }
 .home-site main :where(.shadow-xl, .shadow-lg) { box-shadow: var(--surface-shadow); }

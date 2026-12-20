@@ -1,4 +1,5 @@
-import { mosqueMinutes } from '@/lib/mosqueClock';
+import { mosqueMinutes, mosqueTimeOnDate } from '@/lib/mosqueClock';
+import { getJumuahTime, isFriday, type JumuahTimes } from '@/lib/jumuah';
 import type { RawPrayerTimes } from '@/app/FetchPrayerTimes'
 
 const MINUTES_PER_DAY = 24 * 60
@@ -135,4 +136,36 @@ export function findActivePostPrayerEvent(
   })
 
   return activeEvent
+}
+
+export interface NextPrayer {
+  /** Fajr, Dhuhr, Jumu'ah, Asr, Maghrib or Isha. */
+  name: string
+  /** Jama'at time, HH:MM (Maghrib is prayed at its start). */
+  time: string
+  /** The jama'at as an instant on the masjid's clock. */
+  at: Date
+}
+
+/**
+ * The next jama'at today (London), or null once Isha has started.
+ * On Fridays, when the Jumu'ah times are given, Jumu'ah takes Dhuhr's place.
+ */
+export function getNextPrayer(
+  prayerTimes: RawPrayerTimes | null,
+  now: Date = new Date(),
+  jumuahTimes?: JumuahTimes
+): NextPrayer | null {
+  if (!prayerTimes) return null
+  const rows = getJamaatRows(prayerTimes, false).map(row =>
+    row.name === 'Dhuhr' && jumuahTimes && isFriday(now)
+      ? { name: "Jumu'ah", time: getJumuahTime(now, jumuahTimes) }
+      : { name: row.name, time: row.jamaatTime }
+  )
+  for (const row of rows) {
+    const [hours, minutes] = row.time.split(':').map(Number)
+    const at = mosqueTimeOnDate(hours, minutes, now)
+    if (at.getTime() > now.getTime()) return { ...row, at }
+  }
+  return null
 }

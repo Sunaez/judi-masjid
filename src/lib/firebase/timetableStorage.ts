@@ -1,9 +1,12 @@
 // src/lib/firebase/timetableStorage.ts
-// Stores timetable images as base64 data URLs directly in Firestore.
+// Timetable images live in Firebase Storage (timetables/…); Firestore keeps only the
+// download URL, label and file details. Older documents stored the image itself as a base64
+// data URL in `imageData`: those still show in the admin list until they are migrated
+// (scripts/migrate-timetables-to-storage.mjs), but the public site never reads that field.
 import {
   collection,
   doc,
-  addDoc,
+  setDoc,
   updateDoc,
   deleteDoc,
   getDocs,
@@ -13,15 +16,22 @@ import {
   serverTimestamp,
   type Timestamp,
 } from 'firebase/firestore';
+import { getApp } from 'firebase/app';
+import { deleteObject, getDownloadURL, getStorage, ref, uploadBytesResumable } from 'firebase/storage';
 import { db } from '../firebase';
+import { refreshPublicPages } from '../refreshPublicPages';
 
 // ---------- Types ----------
 
 export interface TimetableFile {
   id: string;
   originalName: string;
-  /** base64 data URL (data:image/...;base64,...) */
-  imageData: string;
+  /** Firebase Storage download URL. */
+  url?: string;
+  /** Storage object path, e.g. timetables/abc123.jpg. */
+  storagePath?: string;
+  /** Legacy: base64 data URL from before timetables moved to Storage. */
+  imageData?: string;
   contentType: string;
   size: number;
   label: string;
@@ -30,13 +40,16 @@ export interface TimetableFile {
   uploadedAt: Timestamp;
 }
 
+/** Where to show or download a timetable from: its Storage URL, or the legacy data URL. */
+export function timetableSrc(timetable: Pick<TimetableFile, 'url' | 'imageData'>): string {
+  return timetable.url ?? timetable.imageData ?? '';
+}
+
 // ---------- Constants ----------
 
 const COLLECTION = 'timetables';
 const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/jpg'];
-const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB input limit
-// Firestore doc limit is ~1 MiB. We compress to keep data URL under ~900 KB.
-const MAX_DATA_URL_BYTES = 900 * 1024;
+const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
 
 // ---------- Validation ----------
 
@@ -50,98 +63,54 @@ export function validateFile(file: File): string | null {
   return null;
 }
 
-// ---------- Image compression ----------
-
-/**
- * Compresses an image file into a base64 data URL that fits within Firestore's
- * document size limit. Uses canvas to resize and re-encode as JPEG.
- */
-export function compressImage(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        // Try original size first, then progressively shrink
-        let quality = 0.85;
-        let scale = 1;
-        const canvas = document.createElement('canvas');
-        const ctx = canvas.getContext('2d')!;
-
-        const attempt = (): string => {
-          const w = Math.round(img.width * scale);
-          const h = Math.round(img.height * scale);
-          canvas.width = w;
-          canvas.height = h;
-          ctx.clearRect(0, 0, w, h);
-          ctx.drawImage(img, 0, 0, w, h);
-          return canvas.toDataURL('image/jpeg', quality);
-        };
-
-        let dataUrl = attempt();
-
-        // Progressively reduce quality and scale until it fits
-        while (dataUrl.length > MAX_DATA_URL_BYTES && quality > 0.3) {
-          quality -= 0.1;
-          dataUrl = attempt();
-        }
-        while (dataUrl.length > MAX_DATA_URL_BYTES && scale > 0.2) {
-          scale -= 0.1;
-          quality = 0.7;
-          dataUrl = attempt();
-        }
-
-        if (dataUrl.length > MAX_DATA_URL_BYTES) {
-          reject(new Error('Image is too large even after compression. Try a smaller image.'));
-          return;
-        }
-
-        resolve(dataUrl);
-      };
-      img.onerror = () => reject(new Error('Failed to load image'));
-      img.src = reader.result as string;
-    };
-    reader.onerror = () => reject(new Error('Failed to read file'));
-    reader.readAsDataURL(file);
-  });
-}
-
 // ---------- Upload ----------
+
+/** "Al-Judi-Timetable-December-2026.jpg": the name visitors' browsers save the file as. */
+export function timetableDownloadName(label: string, contentType: string): string {
+  const slug = label.trim().replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'Monthly';
+  return `Al-Judi-Timetable-${slug}.${contentType === 'image/png' ? 'png' : 'jpg'}`;
+}
 
 export async function uploadTimetable(
   file: File,
   label: string,
   onProgress?: (progress: number) => void
 ): Promise<TimetableFile> {
-  onProgress?.(10);
+  const contentType = file.type === 'image/jpg' ? 'image/jpeg' : file.type;
+  const docRef = doc(collection(db, COLLECTION));
+  const storagePath = `${COLLECTION}/${docRef.id}.${contentType === 'image/png' ? 'png' : 'jpg'}`;
+  const objectRef = ref(getStorage(getApp()), storagePath);
 
-  const imageData = await compressImage(file);
-  onProgress?.(60);
+  const task = uploadBytesResumable(objectRef, file, {
+    contentType,
+    // Makes the link download (with a readable name) instead of opening the image.
+    contentDisposition: `attachment; filename="${timetableDownloadName(label, contentType)}"`,
+    cacheControl: 'public, max-age=86400',
+  });
+  task.on('state_changed', (snapshot) => {
+    if (snapshot.totalBytes) onProgress?.(Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 90));
+  });
+  await task;
+  const url = await getDownloadURL(objectRef);
 
-  const docRef = await addDoc(collection(db, COLLECTION), {
+  const record = {
     originalName: file.name,
-    imageData,
-    contentType: 'image/jpeg',
+    url,
+    storagePath,
+    contentType,
     size: file.size,
     label,
     archived: false,
     active: false,
-    uploadedAt: serverTimestamp(),
+  };
+  await setDoc(docRef, { ...record, uploadedAt: serverTimestamp() }).catch(async (error) => {
+    // Don't leave an orphaned file in Storage if the record can't be written.
+    await deleteObject(objectRef).catch(() => {});
+    throw error;
   });
-
   onProgress?.(100);
 
-  return {
-    id: docRef.id,
-    originalName: file.name,
-    imageData,
-    contentType: 'image/jpeg',
-    size: file.size,
-    label,
-    archived: false,
-    active: false,
-    uploadedAt: null as unknown as Timestamp,
-  };
+  return { id: docRef.id, ...record, uploadedAt: null as unknown as Timestamp };
 }
 
 // ---------- List ----------
@@ -175,12 +144,14 @@ export async function setActiveTimetable(id: string): Promise<void> {
 
   // Activate the selected one
   await updateDoc(doc(db, COLLECTION, id), { active: true, archived: false });
+  void refreshPublicPages();
 }
 
 // ---------- Archive / Restore ----------
 
 export async function archiveTimetable(id: string): Promise<void> {
   await updateDoc(doc(db, COLLECTION, id), { archived: true, active: false });
+  void refreshPublicPages();
 }
 
 export async function restoreTimetable(id: string): Promise<void> {
@@ -191,6 +162,13 @@ export async function restoreTimetable(id: string): Promise<void> {
 
 export async function deleteTimetable(timetable: TimetableFile): Promise<void> {
   await deleteDoc(doc(db, COLLECTION, timetable.id));
+  if (timetable.storagePath) {
+    await deleteObject(ref(getStorage(getApp()), timetable.storagePath)).catch((error) => {
+      // The record is gone either way; a leftover file is harmless.
+      if (error?.code !== 'storage/object-not-found') console.warn('[timetableStorage] file not deleted:', error);
+    });
+  }
+  if (timetable.active) void refreshPublicPages();
 }
 
 // ---------- Helpers ----------

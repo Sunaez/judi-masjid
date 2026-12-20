@@ -6,7 +6,7 @@ import { pageMetadata } from '@/lib/site'
 export const metadata = pageMetadata({
   title: 'Prayer times — Dudley Road, Birmingham',
   description:
-    "Today's prayer start and jama'at times at Al-Judi Masjid, 298 Dudley Road, Birmingham, with this month's timetable to download.",
+    "Today's prayer start and jama'at times, sunrise and the Jumu'ah (Friday) time at Al-Judi Masjid, 298 Dudley Road, Birmingham, with this month's timetable to download.",
   path: '/prayer-times',
 })
 

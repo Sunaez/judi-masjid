@@ -12,6 +12,7 @@ import {
   deleteTimetable,
   validateFile,
   formatFileSize,
+  timetableSrc,
   type TimetableFile,
 } from '@/lib/firebase/timetableStorage';
 
@@ -227,7 +228,7 @@ export default function ManageTimetables({
       >
         <div className="h-40 bg-[var(--background-start)] flex items-center justify-center overflow-hidden">
           <img
-            src={t.imageData}
+            src={timetableSrc(t)}
             alt={t.label}
             className="w-full h-full object-contain"
           />
@@ -247,6 +248,11 @@ export default function ManageTimetables({
             {formatDate(t.uploadedAt)}
           </span>
         </div>
+        {!t.url && (
+          <p className="mt-2 text-xs text-[var(--status-warning,var(--text-muted))]">
+            Old upload: not offered for download on the website. Upload it again (or run the migration script) to fix.
+          </p>
+        )}
 
         {/* Actions */}
         <div className="flex flex-wrap gap-2 mt-3">
@@ -550,8 +556,8 @@ export default function ManageTimetables({
       {/* ── Preview Modal ── */}
       {previewTimetable && (
         <AdminDialog open onClose={() => setPreviewTimetable(null)} title={previewTimetable.label} wide>
-          <a href={previewTimetable.imageData} download={previewTimetable.originalName} className="aero-button aero-button-secondary mb-4">Download timetable</a>
-          <img src={previewTimetable.imageData} alt={previewTimetable.label} className="w-full h-auto rounded-xl" />
+          <a href={timetableSrc(previewTimetable)} download={previewTimetable.originalName} className="aero-button aero-button-secondary mb-4">Download timetable</a>
+          <img src={timetableSrc(previewTimetable)} alt={previewTimetable.label} className="w-full h-auto rounded-xl" />
         </AdminDialog>
       )}
     </div>

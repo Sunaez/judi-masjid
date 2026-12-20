@@ -1,6 +1,6 @@
 # Plan: public site — SEO, prayer times, and UI fixes
 
-Status: **Phases 4, 2 and 1 done** (see their notes below); Phase 3 not started. Grounded in the code as of `8e025d9`.
+Status: **All four phases done** (see their notes below). Grounded in the code as of `8e025d9`.
 Revision 2: adds the masjid's decisions and review fixes, and changes the order to Phase 4 → 2 → 1 → 3.
 
 ## Decisions from the masjid
@@ -274,6 +274,31 @@ drive hash navigation, and add the 00:30 BST provider test.
 for `getJumuahTime` across both clock changes, `formatIslamicDate` (20 Dec 2026 → 11 Rajab 1448) and
 `getNextPrayer` (before Fajr, between prayers, after Isha → tomorrow's Fajr). Page weight drops by about
 300 KB with no `data:image` in the HTML or the JS payload.
+
+**Done — notes from the implementation:**
+- **Hijri date:** `ISLAMIC_CALENDAR_LOCALE` (`islamic-umalqura`) in `src/lib/islamicDate.ts` is now used by the site and the
+  kiosk (`DateTimeWeather`, `PostPrayerTableOverlay`). `formatIslamicDateForKey('20/12/2026')` → "11 Rajab 1448". The
+  existing Ramadan/Eid tests still pass.
+- **Jumu'ah:** pure helpers in `src/lib/jumuah.ts` (`isBritishSummerTime`, `upcomingFriday`, `getJumuahTime`, defaults
+  12:45 / 13:30). Stored at `settings/jumuah` (`src/lib/firebase/jumuahSettings.ts`); a "Jumu'ah Times" card sits in the
+  admin settings grid and saving refreshes the public pages. The site reads it on the server (`src/lib/server/jumuahTimes.ts`,
+  tag `site-settings`); the kiosk uses `useJumuahTimes` (one shared live listener, cached in localStorage).
+  On days other than Friday the row shows the coming Friday's time ("Fridays"); on Fridays it says "Today" and Jumu'ah
+  takes Dhuhr's place for the next-prayer highlight and the timeline.
+- **Table:** date header, muted Sunrise row, Jumu'ah row, and the next row marked `aria-current="time"` with a "Next"
+  badge after mount. No Today/Tomorrow toggle (left out; the countdown covers the evening case).
+- **After Isha:** the table stays on today; the countdown fetches tomorrow's Fajr (device cache first) and shows
+  "Fajr tomorrow at …". This lives in `PrayerTimeline` rather than the shared hook, so the kiosk is unchanged.
+- **Timetables:** uploads go to Storage at `timetables/{docId}.jpg|png` with `contentDisposition` (the
+  `{yyyy}-{mm}` naming was dropped: a re-upload for the same month would overwrite the live file). The site gets only
+  `url` and `label` through a server-side Firestore query with a field mask (`src/lib/server/activeTimetable.ts`), so legacy
+  base64 never reaches a page, and the public bundle no longer loads the timetable code (home first-load JS 267 → 249 kB).
+  The static `/Timetables/MM-YYYY.jpg` fallback is HEAD-checked and hidden if missing. The preview dialog
+  (`TimetableDownload.tsx`) and the duplicate Ramadan links were removed. Admin shows legacy items with a note.
+  `storage.rules` was added (public read, signed-in writes, images up to 5 MB) and `npm run deploy:rules` now deploys it.
+  Migration: `npm run migrate:timetables -- --dry-run`, then without the flag (needs the Admin SDK variables).
+- **Storage plan:** new projects' default buckets need the Blaze plan. Check the project has a bucket before deploying
+  the storage rules; until it does, uploads fail but the site falls back cleanly.
 
 ## Order, size and testing
 

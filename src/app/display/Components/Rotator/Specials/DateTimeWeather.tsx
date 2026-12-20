@@ -1,5 +1,6 @@
 'use client';
 import { MOSQUE_TIME_ZONE } from '@/lib/mosqueClock';
+import { ISLAMIC_CALENDAR_LOCALE } from '@/lib/islamicDate';
 
 import React, { useEffect, useState, useRef } from 'react';
 import { gsap } from 'gsap';
@@ -92,7 +93,7 @@ export default function DateTimeWeather({
   const time = now.toLocaleTimeString(undefined, { timeZone: MOSQUE_TIME_ZONE,
     hour: '2-digit', minute: '2-digit', second: '2-digit',
   });
-  const hijri = new Intl.DateTimeFormat('en-u-ca-islamic', { timeZone: MOSQUE_TIME_ZONE,
+  const hijri = new Intl.DateTimeFormat(ISLAMIC_CALENDAR_LOCALE, { timeZone: MOSQUE_TIME_ZONE,
     day: 'numeric', month: 'long', year: 'numeric',
   }).format(now);
 

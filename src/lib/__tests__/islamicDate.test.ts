@@ -101,3 +101,18 @@ describe('islamicDate utilities', () => {
     expect(isEidAlFitrDate(new Date(2026, 2, 3))).toBe(false)
   })
 })
+
+describe('Umm al-Qura Hijri date (calculated, Europe/London)', () => {
+  const { formatIslamicDate, formatIslamicDateForKey, formatGregorianDateForKey } = jest.requireActual('../islamicDate')
+
+  it('gives 11 Rajab 1448 for Sunday 20 December 2026', () => {
+    expect(formatIslamicDateForKey('20/12/2026')).toBe('11 Rajab 1448')
+    expect(formatGregorianDateForKey('20/12/2026')).toBe('Sunday 20 December 2026')
+  })
+
+  it('changes day at London midnight, not UTC midnight', () => {
+    // 23:30 UTC on 14 June is 00:30 BST on 15 June.
+    expect(formatIslamicDate(new Date('2026-06-14T23:30:00Z'))).toBe(formatIslamicDateForKey('15/06/2026'))
+    expect(formatIslamicDate(new Date('2026-06-14T22:30:00Z'))).toBe(formatIslamicDateForKey('14/06/2026'))
+  })
+})

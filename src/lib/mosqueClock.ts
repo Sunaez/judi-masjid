@@ -31,3 +31,8 @@ export function mosqueTimeOnDate(hour: number, minute: number, date = new Date()
   }
   return new Date(instant);
 }
+/** Midday in London on a date key (DD/MM/YYYY): a safe instant for "which day is this". */
+export function mosqueNoonForKey(dateKey: string) {
+  const [day, month, year] = dateKey.split('/').map(Number);
+  return mosqueTimeOnDate(12, 0, new Date(Date.UTC(year, month - 1, day, 12)));
+}

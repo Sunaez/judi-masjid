@@ -1,5 +1,8 @@
-import { MOSQUE_TIME_ZONE, mosqueTimeOnDate } from './mosqueClock'
-const ISLAMIC_CALENDAR_LOCALE = 'en-u-ca-islamic'
+import { MOSQUE_TIME_ZONE, mosqueNoonForKey, mosqueTimeOnDate } from './mosqueClock'
+// Umm al-Qura: a published, rule-based calendar, so Node (server) and every browser give the same day.
+// Plain 'islamic' is an engine-specific approximation that can differ by a day between them.
+// The masjid uses the calculated date: no moon-sighting offset, no admin adjustment.
+export const ISLAMIC_CALENDAR_LOCALE = 'en-u-ca-islamic-umalqura'
 const RAMADAN_MONTH = 9
 const SHAWWAL_MONTH = 10
 
@@ -36,6 +39,31 @@ export function getIslamicDateParts(date: Date = new Date()): IslamicDateParts |
   }
 
   return { day, month, year }
+}
+
+const islamicLongFormatter = new Intl.DateTimeFormat('en-GB-u-ca-islamic-umalqura', {
+  timeZone: MOSQUE_TIME_ZONE,
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+})
+
+/** "11 Rajab 1448" for the London day containing `date` (the era suffix "AH" is dropped). */
+export function formatIslamicDate(date: Date = new Date()): string {
+  return islamicLongFormatter.format(date).replace(/\s*AH$/, '')
+}
+
+/** The Hijri date for a London date key (DD/MM/YYYY), read at midday so DST changes can't shift it. */
+export function formatIslamicDateForKey(dateKey: string): string {
+  return formatIslamicDate(mosqueNoonForKey(dateKey))
+}
+
+/** "Sunday 20 December 2026" for a London date key (DD/MM/YYYY). */
+export function formatGregorianDateForKey(dateKey: string): string {
+  const [day, month, year] = dateKey.split('/').map(Number)
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+    .format(new Date(Date.UTC(year, month - 1, day, 12)))
+    .replace(',', '')
 }
 
 export function isRamadanDate(date: Date = new Date()): boolean {

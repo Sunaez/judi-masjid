@@ -1,9 +1,11 @@
-// Regenerates the pre-rendered public pages straight after an admin changes prayer times,
+// Regenerates the pre-rendered public pages straight after an admin changes prayer times
+// or the Jumu'ah times,
 // instead of waiting up to 10 minutes. Only signed-in admins (a valid Firebase ID token) may call it.
 import { revalidatePath, revalidateTag } from 'next/cache'
 import { NextResponse } from 'next/server'
 
 import { FirebaseAdminConfigError, getFirebaseAdminAuth } from '@/lib/firebaseAdmin'
+import { SITE_SETTINGS_CACHE_TAG } from '@/lib/server/jumuahTimes'
 import { PRAYER_TIMES_CACHE_TAG } from '@/lib/server/prayerTimes'
 
 export async function POST(request: Request) {
@@ -23,6 +25,7 @@ export async function POST(request: Request) {
   }
 
   revalidateTag(PRAYER_TIMES_CACHE_TAG)
+  revalidateTag(SITE_SETTINGS_CACHE_TAG)
   revalidatePath('/', 'layout')
   return NextResponse.json({ revalidated: true })
 }

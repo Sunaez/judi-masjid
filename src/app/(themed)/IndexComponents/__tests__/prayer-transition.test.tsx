@@ -21,9 +21,16 @@ const mockPrayerTimes = {
   ishaJamaat: '19:45',
 }
 
+const mockGetPrayerTimesByDate = jest.fn()
+jest.mock('@/lib/firebase/prayerTimes', () => ({
+  getTomorrowDateString: () => 'tomorrow',
+  getPrayerTimesByDate: (...args: unknown[]) => mockGetPrayerTimesByDate(...args),
+}))
+
 jest.mock('../../../display/context/PrayerTimesContext', () => ({
   usePrayerTimesContext: () => ({
     prayerTimes: mockPrayerTimes,
+    jumuahTimes: { winter: '12:45', summer: '13:30' },
     isLoading: false,
     error: null,
     currentMinutes: 0,
@@ -84,5 +91,18 @@ describe('Prayer transition behavior', () => {
     await waitFor(() => {
       expect(container).toBeInTheDocument()
     })
+  })
+
+  it("points the countdown at tomorrow's Fajr after Isha", async () => {
+    mockGetPrayerTimesByDate.mockResolvedValue({ ...mockPrayerTimes, fajrJamaat: '05:31' })
+    const afterIsha = new Date()
+    afterIsha.setHours(21, 0, 0, 0)
+    jest.setSystemTime(afterIsha)
+
+    render(<PrayerTimeline />)
+    await act(async () => { await Promise.resolve() })
+
+    expect(mockGetPrayerTimesByDate).toHaveBeenCalledWith('tomorrow')
+    expect(screen.getByText(/tomorrow at 05:31/)).toBeInTheDocument()
   })
 })

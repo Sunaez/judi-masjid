@@ -17,12 +17,20 @@ import {
 import { isEidAlAdhaGreetingActive } from '@/lib/eidPrayerNotice';
 import { isInDowntimeWindow } from '@/lib/prayerTimeUtils';
 import { isSimulatedConnectionError } from './displayFlags';
+import { DEFAULT_JUMUAH_TIMES, type JumuahTimes } from '@/lib/jumuah';
+import type { PublicTimetable } from '@/lib/server/activeTimetable';
 
 // Temporary preview flag so Eid visuals/messages can be reviewed outside 1-3 Shawwal.
 const FORCE_EID_AL_FITR_PREVIEW = false;
 
 interface PrayerTimesContextValue {
   prayerTimes: RawPrayerTimes | null;
+  // London date (DD/MM/YYYY) the prayer times are for, or null while there are none.
+  timesDate: string | null;
+  // Winter/summer Jumu'ah times from the admin settings (defaults until loaded).
+  jumuahTimes: JumuahTimes;
+  // The active monthly timetable's download link (public site only), or null.
+  timetable: PublicTimetable | null;
   isLoading: boolean;
   error: string | null;
   attempts: number;
@@ -59,12 +67,18 @@ const PrayerTimesContext = createContext<PrayerTimesContextValue | undefined>(un
 export function PrayerTimesProvider({
   children,
   initialTimes = null,
+  jumuahTimes = DEFAULT_JUMUAH_TIMES,
+  timetable = null,
 }: {
   children: ReactNode;
+  /** Jumu'ah times read on the server (the public site); the display uses its own live listener. */
+  jumuahTimes?: JumuahTimes;
+  /** The active monthly timetable's download link, read on the server. */
+  timetable?: PublicTimetable | null;
   /** Today's times rendered on the server, so the page has them before JavaScript runs. */
   initialTimes?: InitialPrayerTimes | null;
 }) {
-  const { times, error, isLoading, attempts } = usePrayerTimesFromFirebase(initialTimes);
+  const { times, timesDate, error, isLoading, attempts } = usePrayerTimesFromFirebase(initialTimes);
 
   // --- Connection-error simulation (debug/testing) ---
   // Simulate a connection outage so the UI can demonstrate the persistent error
@@ -186,6 +200,9 @@ export function PrayerTimesProvider({
 
   const value: PrayerTimesContextValue = {
     prayerTimes: times,
+    timesDate,
+    jumuahTimes,
+    timetable,
     isLoading: effectiveLoading,
     error: effectiveError,
     attempts: effectiveAttempts,

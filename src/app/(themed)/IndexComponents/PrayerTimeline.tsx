@@ -3,7 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
 
+import { getPrayerTimesByDate, getTomorrowDateString } from '@/lib/firebase/prayerTimes'
+import { getJumuahTime, isFriday } from '@/lib/jumuah'
 import { mosqueTimeOnDate } from '@/lib/mosqueClock'
+import { getNextPrayer, type NextPrayer } from '@/lib/prayerTimeUtils'
+import { readTimetable } from '@/lib/timetableCache'
 import { usePrayerTimesContext } from '../../display/context/PrayerTimesContext'
 import TimeUntil from './TimeUntil'
 
@@ -11,6 +15,7 @@ const ICON_MAP: Record<string, string> = {
   Fajr: '/Icons/icon-fajr.svg',
   Sunrise: '/Icons/icon-sunrise.svg',
   Dhuhr: '/Icons/icon-dhuhr.svg',
+  "Jumu'ah": '/Icons/icon-dhuhr.svg',
   Asr: '/Icons/icon-asr.svg',
   Maghrib: '/Icons/icon-maghrib.svg',
   Isha: '/Icons/icon-isha.svg',
@@ -36,13 +41,36 @@ type Event = {
 }
 
 // Prayer times are the masjid's wall clock, whatever time zone the visitor's device is in.
-function toDate(timeString: string): Date {
+function toDate(timeString: string, dayOffset = 0): Date {
   const [hours, minutes] = timeString.split(':').map(Number)
-  return mosqueTimeOnDate(hours, minutes)
+  return mosqueTimeOnDate(hours, minutes, new Date(), dayOffset)
+}
+
+/** After Isha, the countdown points at tomorrow's Fajr. Its time is fetched only then. */
+function useTomorrowFajr(enabled: boolean): NextPrayer | null {
+  const [fajr, setFajr] = useState<{ date: string; time: string } | null>(null)
+  const tomorrow = enabled ? getTomorrowDateString() : null
+
+  useEffect(() => {
+    if (!tomorrow || fajr?.date === tomorrow) return
+    let cancelled = false
+    const cached = readTimetable(tomorrow)
+    if (cached) {
+      setFajr({ date: tomorrow, time: cached.fajrJamaat })
+      return
+    }
+    getPrayerTimesByDate(tomorrow)
+      .then(times => { if (!cancelled && times) setFajr({ date: tomorrow, time: times.fajrJamaat }) })
+      .catch(error => console.warn("[PrayerTimeline] couldn't load tomorrow's Fajr:", error))
+    return () => { cancelled = true }
+  }, [tomorrow, fajr?.date])
+
+  if (!tomorrow || fajr?.date !== tomorrow) return null
+  return { name: 'Fajr', time: fajr.time, at: toDate(fajr.time, 1) }
 }
 
 export default function PrayerTimeline() {
-  const { prayerTimes: times, isLoading, error } = usePrayerTimesContext()
+  const { prayerTimes: times, jumuahTimes, isLoading, error } = usePrayerTimesContext()
   const isError = !!error
   // No clock until mounted: the server render (cached for minutes) must match the first browser render.
   const [now, setNow] = useState<Date | null>(null)
@@ -59,10 +87,12 @@ export default function PrayerTimeline() {
   const { events, range } = useMemo(() => {
     if (!times) return { events: [], range: null }
 
+    // On Fridays Jumu'ah takes Dhuhr's place.
+    const midday = isFriday() ? { name: "Jumu'ah", time: getJumuahTime(new Date(), jumuahTimes) } : { name: 'Dhuhr', time: times.dhuhrJamaat }
     const nextEvents: Event[] = [
       { name: 'Fajr', type: 'prayer', timeString: times.fajrJamaat, time: toDate(times.fajrJamaat) },
       { name: 'Sunrise', type: 'sunrise', timeString: times.sunrise, time: toDate(times.sunrise) },
-      { name: 'Dhuhr', type: 'prayer', timeString: times.dhuhrJamaat, time: toDate(times.dhuhrJamaat) },
+      { name: midday.name, type: 'prayer', timeString: midday.time, time: toDate(midday.time) },
       { name: 'Asr', type: 'prayer', timeString: times.asrJamaat, time: toDate(times.asrJamaat) },
       { name: 'Maghrib', type: 'prayer', timeString: times.maghrib, time: toDate(times.maghrib) },
       { name: 'Isha', type: 'prayer', timeString: times.ishaJamaat, time: toDate(times.ishaJamaat) },
@@ -72,7 +102,7 @@ export default function PrayerTimeline() {
     const end = new Date(nextEvents[nextEvents.length - 1].time.getTime() + POST_EVENT_HOURS * 3_600_000)
 
     return { events: nextEvents, range: { start, end } }
-  }, [times])
+  }, [times, jumuahTimes])
 
   const totalMs = useMemo(() => {
     if (!range) return 0
@@ -100,10 +130,9 @@ export default function PrayerTimeline() {
     container.scrollTo({ left: scrollPos - container.offsetWidth / 2, behavior: 'auto' })
   }, [now, range])
 
-  const nextEvent = useMemo(
-    () => (now ? events.find(event => event.type === 'prayer' && event.time.getTime() > now.getTime()) : undefined),
-    [events, now]
-  )
+  const todaysNext = useMemo(() => (now ? getNextPrayer(times, now, jumuahTimes) : null), [times, now, jumuahTimes])
+  const tomorrowsFajr = useTomorrowFajr(Boolean(now && times && !todaysNext))
+  const nextEvent = todaysNext ?? tomorrowsFajr
 
   if (isError) {
     return (
@@ -219,19 +248,19 @@ export default function PrayerTimeline() {
       </div>
 
       <div className="prayer-next-panel">
+        <p className="eyebrow">Next jama&apos;at</p>
         {nextEvent ? (
           <>
-            <p className="eyebrow">Next jama&apos;at</p>
             <p className="prayer-next-line">
-              <span className="text-[var(--accent-color)]">{nextEvent.name}</span> at {nextEvent.timeString}
+              <span className="text-[var(--accent-color)]">{nextEvent.name}</span>
+              {nextEvent === tomorrowsFajr ? ' tomorrow' : ''} at {nextEvent.time}
             </p>
-            <TimeUntil eventName={nextEvent.name} eventTime={nextEvent.time} showLabel={false} />
+            <TimeUntil eventName={nextEvent.name} eventTime={nextEvent.at} showLabel={false} />
           </>
         ) : (
           <>
-            <p className="eyebrow">Next jama&apos;at</p>
             <p className="prayer-next-line">All of today&apos;s prayers have been prayed</p>
-            <p className="text-sm text-[var(--text-muted)]">Tomorrow&apos;s Fajr is in the timetable.</p>
+            <p className="text-sm text-[var(--text-muted)]">Tomorrow&apos;s Fajr time will appear here shortly.</p>
           </>
         )}
       </div>

@@ -16,14 +16,19 @@ const FIELDS: (keyof RawPrayerTimes)[] = [
   'asrStart', 'asrJamaat', 'maghrib', 'ishaStart', 'ishaJamaat',
 ]
 
-/** Firestore REST URL for prayerTimes/{yyyy}/{mm}/{dd}. FIRESTORE_EMULATOR_HOST points it at the emulator. */
-export function prayerTimesDocumentUrl(dateKey: string): string | null {
+/** Firestore REST URL for a document path. FIRESTORE_EMULATOR_HOST points it at the emulator. */
+export function firestoreDocumentUrl(path: string): string | null {
   const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim()
   if (!projectId) return null
-  const [day, month, year] = dateKey.split('/')
   const emulator = process.env.FIRESTORE_EMULATOR_HOST?.trim()
   const origin = emulator ? `http://${emulator}` : 'https://firestore.googleapis.com'
-  return `${origin}/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/prayerTimes/${year}/${month}/${day}`
+  return `${origin}/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/${path}`
+}
+
+/** Firestore REST URL for prayerTimes/{yyyy}/{mm}/{dd}. */
+export function prayerTimesDocumentUrl(dateKey: string): string | null {
+  const [day, month, year] = dateKey.split('/')
+  return firestoreDocumentUrl(`prayerTimes/${year}/${month}/${day}`)
 }
 
 /** Today's (London) prayer times, or null if they can't be read. Never throws. */

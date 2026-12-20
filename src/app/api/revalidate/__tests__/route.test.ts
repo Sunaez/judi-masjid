@@ -49,6 +49,7 @@ describe('POST /api/revalidate', () => {
     expect(response.status).toBe(200)
     expect(verifyIdToken).toHaveBeenCalledWith('good-token')
     expect(revalidateTag).toHaveBeenCalledWith('prayer-times')
+    expect(revalidateTag).toHaveBeenCalledWith('site-settings')
     expect(revalidatePath).toHaveBeenCalledWith('/', 'layout')
   })
 

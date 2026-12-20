@@ -1,5 +1,6 @@
 'use client';
 import { MOSQUE_TIME_ZONE } from '@/lib/mosqueClock';
+import { ISLAMIC_CALENDAR_LOCALE } from '@/lib/islamicDate';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { gsap } from 'gsap';
@@ -71,7 +72,7 @@ export default function PostPrayerTableOverlay() {
     month: 'long',
     year: 'numeric',
   });
-  const hijriDate = new Intl.DateTimeFormat('en-u-ca-islamic', { timeZone: MOSQUE_TIME_ZONE,
+  const hijriDate = new Intl.DateTimeFormat(ISLAMIC_CALENDAR_LOCALE, { timeZone: MOSQUE_TIME_ZONE,
     day: 'numeric',
     month: 'long',
     year: 'numeric',

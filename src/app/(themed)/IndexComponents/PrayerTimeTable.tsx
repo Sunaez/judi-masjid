@@ -1,14 +1,14 @@
 'use client'
 
-import { useMemo, useState, useEffect } from 'react'
-import { CalendarDays, Download, Moon, Sun, Sunrise, Sunset, CloudSun } from 'lucide-react'
-import { RawPrayerTimes } from '../../FetchPrayerTimes'
+import { useEffect, useMemo, useState } from 'react'
+import { CalendarDays, Download, Moon, Sun, Sunrise, Sunset, CloudSun, Users } from 'lucide-react'
 import { usePrayerTimesContext } from '../../display/context/PrayerTimesContext'
-import { getActiveTimetable, type TimetableFile } from '@/lib/firebase/timetableStorage'
-import TimetableDownload from './TimetableDownload'
-import { mosqueParts } from '@/lib/mosqueClock'
+import { formatGregorianDateForKey, formatIslamicDateForKey } from '@/lib/islamicDate'
+import { getJumuahTime, isFriday } from '@/lib/jumuah'
+import { mosqueNoonForKey, mosqueParts } from '@/lib/mosqueClock'
+import { getNextPrayer } from '@/lib/prayerTimeUtils'
 
-type TableTimes = Omit<RawPrayerTimes, 'sunrise'>
+const TICK_MS = 30_000
 
 // Loading skeleton component
 function TableSkeleton() {
@@ -24,81 +24,88 @@ function TableSkeleton() {
   )
 }
 
+interface Row {
+  name: string
+  start: string
+  /** null for Sunrise, which has no jama'at. */
+  jamaat: string | null
+  Icon: typeof Sun
+  note?: string
+}
+
+/** Today's next jama'at, after mount only (the server render is cached and has no clock). */
+function useNextPrayerName(prayerTimes: Parameters<typeof getNextPrayer>[0], jumuahTimes: Parameters<typeof getNextPrayer>[2]) {
+  const [now, setNow] = useState<Date | null>(null)
+  useEffect(() => {
+    setNow(new Date())
+    const id = setInterval(() => setNow(new Date()), TICK_MS)
+    return () => clearInterval(id)
+  }, [])
+  return now ? getNextPrayer(prayerTimes, now, jumuahTimes)?.name ?? null : null
+}
+
+/** The bundled monthly file is used only if it exists; most months have none. */
+function useStaticFileExists(path: string, enabled: boolean) {
+  const [exists, setExists] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (!enabled) return
+    let cancelled = false
+    fetch(path, { method: 'HEAD' })
+      .then(response => { if (!cancelled) setExists(response.ok) })
+      .catch(() => { if (!cancelled) setExists(false) })
+    return () => { cancelled = true }
+  }, [path, enabled])
+  return exists
+}
+
 export default function PrayerTimesTable({
   variant = 'card',
 }: {
   variant?: 'card' | 'inline'
 }) {
-  // Get prayer times from Firebase context
-  const { prayerTimes, isLoading, error, isRamadan } = usePrayerTimesContext()
+  const { prayerTimes, timesDate, jumuahTimes, timetable, isLoading, error, isRamadan } = usePrayerTimesContext()
   const isError = !!error
 
-  // Fetch active timetable for download button
-  const [activeTimetable, setActiveTimetable] = useState<TimetableFile | null>(null)
-  useEffect(() => {
-    let cancelled = false
-    const loadActiveTimetable = () => {
-      getActiveTimetable()
-        .then((t) => { if (!cancelled) setActiveTimetable(t) })
-        .catch(() => {})
-    }
-
-    let cleanupIdleTask: () => void
-
-    if ('requestIdleCallback' in window) {
-      const idleId = window.requestIdleCallback(loadActiveTimetable, { timeout: 3000 })
-      cleanupIdleTask = () => window.cancelIdleCallback(idleId)
-    } else {
-      const timeoutId = globalThis.setTimeout(loadActiveTimetable, 1200)
-      cleanupIdleTask = () => globalThis.clearTimeout(timeoutId)
-    }
-
-    return () => {
-      cancelled = true
-      cleanupIdleTask()
-    }
-  }, [])
-
-  // Transform prayer times to table format (omit sunrise)
-  const times: TableTimes | null = useMemo(() => {
-    if (!prayerTimes) return null
+  // The masjid's date for the times shown, so the server render and the browser agree.
+  const day = useMemo(() => {
+    if (!timesDate) return null
+    const noon = mosqueNoonForKey(timesDate)
+    const [dd, mm, yyyy] = timesDate.split('/')
     return {
-      fajrStart: prayerTimes.fajrStart,
-      fajrJamaat: prayerTimes.fajrJamaat,
-      dhuhrStart: prayerTimes.dhuhrStart,
-      dhuhrJamaat: prayerTimes.dhuhrJamaat,
-      asrStart: prayerTimes.asrStart,
-      asrJamaat: prayerTimes.asrJamaat,
-      maghrib: prayerTimes.maghrib,
-      ishaStart: prayerTimes.ishaStart,
-      ishaJamaat: prayerTimes.ishaJamaat,
+      iso: `${yyyy}-${mm}-${dd}`,
+      gregorian: formatGregorianDateForKey(timesDate),
+      hijri: formatIslamicDateForKey(timesDate),
+      isFriday: isFriday(noon),
+      jumuah: getJumuahTime(noon, jumuahTimes),
     }
-  }, [prayerTimes])
+  }, [timesDate, jumuahTimes])
 
-  // Memoize month/year calculations
-  const { year, monthName, fileName, filePath } = useMemo(() => {
-    // The masjid's month in English, so the server render and the browser agree.
+  const nextPrayer = useNextPrayerName(prayerTimes, jumuahTimes)
+
+  const rows: Row[] = useMemo(() => {
+    if (!prayerTimes || !day) return []
+    return [
+      { name: 'Fajr', start: prayerTimes.fajrStart, jamaat: prayerTimes.fajrJamaat, Icon: Sunrise },
+      { name: 'Sunrise', start: prayerTimes.sunrise, jamaat: null, Icon: Sun },
+      { name: 'Dhuhr', start: prayerTimes.dhuhrStart, jamaat: prayerTimes.dhuhrJamaat, Icon: Sun },
+      { name: 'Asr', start: prayerTimes.asrStart, jamaat: prayerTimes.asrJamaat, Icon: CloudSun },
+      { name: 'Maghrib', start: prayerTimes.maghrib, jamaat: prayerTimes.maghrib, Icon: Sunset },
+      { name: 'Isha', start: prayerTimes.ishaStart, jamaat: prayerTimes.ishaJamaat, Icon: Moon },
+      // Every Friday, in place of Dhuhr. Shows the coming Friday's time on other days.
+      { name: "Jumu'ah", start: day.isFriday ? prayerTimes.dhuhrStart : '', jamaat: day.jumuah, Icon: Users, note: day.isFriday ? 'Today' : 'Fridays' },
+    ]
+  }, [prayerTimes, day])
+
+  // Download: the uploaded timetable (Firebase Storage) if there is one, otherwise this month's bundled file.
+  const download = useMemo(() => {
     const { year, month } = mosqueParts()
     const monthName = new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, 1)))
-    const monthNum = String(month).padStart(2, '0')
-    const fileName = isRamadan ? `R-${year}.jpg` : `${monthNum}-${year}.jpg`
-    const filePath = `/Timetables/${fileName}`
-
-    return { year, monthName, fileName, filePath }
-  }, [isRamadan])
-
-  // Memoize prayers array
-  const prayers = useMemo(() => {
-    if (!times) return []
-
-    return [
-      { name: 'Fajr', start: times.fajrStart, jamaat: times.fajrJamaat, Icon: Sunrise },
-      { name: 'Dhuhr', start: times.dhuhrStart, jamaat: times.dhuhrJamaat, Icon: Sun },
-      { name: 'Asr', start: times.asrStart, jamaat: times.asrJamaat, Icon: CloudSun },
-      { name: 'Maghrib', start: times.maghrib, jamaat: times.maghrib, Icon: Sunset },
-      { name: 'Isha', start: times.ishaStart, jamaat: times.ishaJamaat, Icon: Moon },
-    ]
-  }, [times])
+    const fileName = isRamadan ? `R-${year}.jpg` : `${String(month).padStart(2, '0')}-${year}.jpg`
+    const label = timetable?.label ?? `${isRamadan ? 'Ramadan' : monthName} ${year} timetable`
+    return { href: timetable?.url ?? `/Timetables/${fileName}`, label, fileName, year }
+  }, [isRamadan, timetable])
+  const staticExists = useStaticFileExists(download.href, !timetable)
+  const showDownload = Boolean(timetable) || staticExists !== false
 
   if (isError) {
     return (
@@ -111,7 +118,7 @@ export default function PrayerTimesTable({
     )
   }
 
-  if (isLoading || !times) {
+  if (isLoading || !prayerTimes || !day) {
     return (
       <section className={variant === 'card' ? 'aero-panel prayer-card min-h-full' : 'p-0'}>
         <TableSkeleton />
@@ -124,76 +131,84 @@ export default function PrayerTimesTable({
       className={variant === 'card' ? 'aero-panel prayer-card min-h-full' : 'p-0'}
     >
       <div className="prayer-card-heading">
-        <h2>Prayer times</h2>
+        <div>
+          <h2>Prayer times</h2>
+          <p className="prayer-table-date">
+            <time dateTime={day.iso}>{day.gregorian}</time>
+            <span aria-hidden="true"> · </span>
+            <span className="sr-only">, </span>
+            <span className="whitespace-nowrap">{day.hijri}</span>
+          </p>
+        </div>
         <CalendarDays aria-hidden="true" />
       </div>
       <table className="home-prayer-table">
-        <caption className="sr-only">Today&apos;s prayer start and congregational prayer times</caption>
+        <caption className="sr-only">Prayer start and congregational prayer times for {day.gregorian}</caption>
         <thead><tr><th scope="col">Prayer</th><th scope="col">Begins</th><th scope="col">Jama&apos;at</th></tr></thead>
         <tbody>
-          {prayers.map(({ name, start, jamaat, Icon }) => (
-            <tr key={name}>
-              <th scope="row"><span className="prayer-name"><Icon aria-hidden="true" />{name}</span></th>
-              <td>{start}</td><td>{jamaat}</td>
-            </tr>
-          ))}
+          {rows.map(({ name, start, jamaat, Icon, note }) => {
+            const isNext = nextPrayer === name
+            const className = [
+              jamaat === null && 'prayer-row-muted',
+              name === "Jumu'ah" && 'prayer-row-jumuah',
+              name === "Jumu'ah" && day.isFriday && 'prayer-row-friday',
+              isNext && 'prayer-row-next',
+            ].filter(Boolean).join(' ') || undefined
+            return (
+              <tr key={name} className={className} aria-current={isNext ? 'time' : undefined}>
+                <th scope="row">
+                  <span className="prayer-name">
+                    <Icon aria-hidden="true" />
+                    <span>
+                      {name}
+                      {note && <small className="prayer-row-note">{note}</small>}
+                    </span>
+                    {isNext && <span className="prayer-next-badge">Next</span>}
+                  </span>
+                </th>
+                <td>{start || <span aria-label="Not applicable">—</span>}</td>
+                <td>{jamaat ?? <span aria-label="No jama'at">—</span>}</td>
+              </tr>
+            )
+          })}
         </tbody>
       </table>
-      <p className="prayer-table-note">Jama&apos;at is the congregational prayer. All times are local to the masjid.</p>
-      <TimetableDownload
-        imageSrc={activeTimetable ? activeTimetable.imageData : filePath}
-        label={activeTimetable ? activeTimetable.label : `${isRamadan ? 'Ramadan' : monthName} ${year} Timetable`}
-        fileName={activeTimetable ? (activeTimetable.originalName || 'timetable.jpg') : fileName}
-      />
-      <a
-        href={activeTimetable ? activeTimetable.imageData : filePath}
-        download={activeTimetable ? (activeTimetable.originalName || 'timetable.jpg') : fileName}
-        className="aero-button aero-button-secondary prayer-table-download"
-      >
-        <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span>Download {activeTimetable ? activeTimetable.label : `${isRamadan ? 'Ramadan' : monthName} ${year} Timetable`}</span>
-      </a>
+      <p className="prayer-table-note">
+        Jama&apos;at is the congregational prayer. All times are local to the masjid. Islamic dates are calculated (Umm al-Qura).
+      </p>
+      {showDownload && (
+        <a
+          href={download.href}
+          // Storage files carry their own download filename (Content-Disposition).
+          download={timetable ? '' : download.fileName}
+          className="aero-button aero-button-secondary prayer-table-download"
+        >
+          <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Download {download.label}</span>
+        </a>
+      )}
 
       {isRamadan && (
         <div className="mt-6">
           <div className="rounded-2xl border border-[var(--secondary-color)] bg-[var(--secondary-color)]/20 p-4 text-center shadow-lg">
             <p className="text-3xl font-bold text-[var(--accent-color)]">Ramadan Mubarak</p>
             <p className="mt-2 text-base text-[var(--text-color)]">
-              View and download the Ramadan timetable directly below.
+              The Ramadan timetable is below. Use the download button above to save it.
             </p>
           </div>
 
-          <div className="mt-4 flex justify-center">
-            <a
-              href={activeTimetable ? activeTimetable.imageData : filePath}
-              download={activeTimetable ? (activeTimetable.originalName || 'timetable.jpg') : fileName}
-              className="inline-flex items-center px-4 py-2 rounded-lg bg-[var(--accent-color)] text-[var(--background-end)] hover:opacity-90 transition-opacity duration-200"
-            >
-              Download Ramadan Timetable
+          {showDownload && (
+            <a href={download.href} target="_blank" rel="noopener noreferrer" className="block mt-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={download.href}
+                alt={`Ramadan ${download.year} timetable`}
+                loading="lazy"
+                decoding="async"
+                className="w-full rounded-xl border border-[var(--secondary-color)] object-contain"
+              />
             </a>
-          </div>
-
-          <div className="mt-4 flex justify-center">
-            <a
-              href={activeTimetable ? activeTimetable.imageData : filePath}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center px-4 py-2 rounded-lg border border-[var(--secondary-color)] text-[var(--text-color)] hover:bg-[var(--secondary-color)]/20 transition-colors duration-200"
-            >
-              Full View Ramadan Timetable
-            </a>
-          </div>
-
-          <div className="block mt-4">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={activeTimetable ? activeTimetable.imageData : filePath}
-              alt={`Ramadan ${year} timetable`}
-              loading="lazy"
-              decoding="async"
-              className="w-full rounded-xl border border-[var(--secondary-color)] object-contain"
-            />
-          </div>
+          )}
         </div>
       )}
     </section>
