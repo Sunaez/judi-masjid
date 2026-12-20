@@ -10,7 +10,8 @@ import { Poppins } from 'next/font/google';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Al-Judi Masjid - Display',
+  // The root layout's template appends " · Al-Judi Masjid".
+  title: 'Display',
 };
 
 const poppins = Poppins({

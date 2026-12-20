@@ -1,6 +1,6 @@
 # Plan: public site — SEO, prayer times, and UI fixes
 
-Status: **Phase 4 done** (see its notes below); Phases 2, 1 and 3 not started. Grounded in the code as of `8e025d9`.
+Status: **Phases 4 and 2 done** (see their notes below); Phases 1 and 3 not started. Grounded in the code as of `8e025d9`.
 Revision 2: adds the masjid's decisions and review fixes, and changes the order to Phase 4 → 2 → 1 → 3.
 
 ## Decisions from the masjid
@@ -153,6 +153,16 @@ canonicals wait for Phase 1.
 
 **Check:** view-source shows the tags; after deploy, test a WhatsApp share, the Facebook Sharing Debugger and the
 Google Rich Results test.
+
+**Done — notes from the implementation:**
+- `src/lib/site.ts` holds the URL, name, description, address and `mosqueJsonLd()`. The canonical origin can be
+  overridden with `NEXT_PUBLIC_SITE_URL` (for example on a staging deploy).
+- The share image is generated at build time by `src/app/opengraph-image.tsx` (1200×630, about 87 KB), with
+  `twitter-image.tsx` reusing it. It uses bundled Poppins (`src/assets/fonts`, OFL licence). To use a photo instead, add
+  `src/app/opengraph-image.jpg` and delete the `.tsx` file.
+- `<html lang>` is now `en-GB`, and the display page's title reads "Display · Al-Judi Masjid" under the new template.
+- The description and the card mention Jumu'ah times, which only appear on the site in Phase 3.
+- Not done here (needs the live site): WhatsApp share test, Facebook Sharing Debugger, Google Rich Results test.
 
 ## Phase 1 — Real URLs + pre-rendering
 
