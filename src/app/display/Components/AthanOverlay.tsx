@@ -72,7 +72,7 @@ const AthanOverlay = memo(function AthanOverlay() {
               <TimeUntil eventName={`${athan.name} athan`} eventTime={athan.at} />
             ) : (
               <p role="status" className="athan-overlay-message">
-                <strong>It is now time for {athan.name} athan</strong>
+                <strong>Current Athan: {athan.name}</strong>
                 {athan.jamaat && <span>{athan.jamaat.label} at {athan.jamaat.time}</span>}
               </p>
             )}

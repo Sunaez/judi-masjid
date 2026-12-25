@@ -112,7 +112,7 @@ and size. The timeline, messages and everything else stay visible.
 | --- | --- |
 | Normally | "Time until Asr" and the timer to jama'at, as now |
 | Last minute before the athan | **"Time until Asr athan"** and the timer, `00:00:59` down to zero |
-| Athan time, for 2 minutes | **"It is now time for Asr athan"** and "Jama'at at 14:30" |
+| Athan time, for 2 minutes | **"Current Athan: Asr"** and "Jama'at at 14:30" |
 | After that | Back to the normal jama'at countdown |
 
 - The timer is the existing sliding one: each second the new digit slides in and the old one slides away.
