@@ -71,8 +71,9 @@ which is wrong, so both are shown as entered, the athan is skipped, and the edit
 - **After a fix in admin:** the missing time appears at the next refresh, normally within 5 minutes.
 - **Day/night theme:** if sunrise or Maghrib is missing, keep switching at the last known times. No time is shown,
   so nobody can be misled.
-- **Off-peak mode:** if Isha or Fajr jama'at is missing, use that prayer's start time; if that is missing too, stay on
-  the normal screen.
+- **Off-peak mode:** runs from 15 minutes after Isha jama'at (3 hours in Ramadan) until 10 minutes before Fajr athan.
+  If Isha jama'at is missing, it starts an hour after Isha's start (still 3 hours in Ramadan); if Fajr's start is
+  missing, it ends an hour before Fajr jama'at. If both times of either prayer are missing, stay on the normal screen.
 
 ## Part 2: error handling elsewhere
 
@@ -130,8 +131,8 @@ and size. The timeline, messages and everything else stay visible.
   and jama'at time. It is pure and easy to test.
 - New `Components/AthanOverlay.tsx`, reusing `Components/TimeUntil.tsx` for the timer rather than copying it.
 - It is placed in `display/page.tsx` **above both the normal and off-peak screens**, not inside `PrayerTimeline`.
-  Off-peak has no countdown strip and ends an hour before Fajr jama'at, but on 25 and 26 October 2026 Fajr began
-  100 and 98 minutes before jama'at. On those days the strip appears along the bottom of the off-peak screen.
+  Off-peak has no countdown strip. It ends 10 minutes before Fajr athan, so the strip normally appears on the normal
+  screen; it still shows over off-peak when that is switched on by hand.
 - The message ends early if the full-screen jama'at countdown starts within the two minutes.
 - `data-display-busy="athan"` stops a new version reloading the page while it shows.
 - Key **8** previews both stages (10 seconds of countdown, then the athan message), like key 3 does for jama'at,

@@ -47,7 +47,15 @@ html.dark .display-sky-night { opacity: 1; }
 .display-mosque-far { opacity: .24; }
 .display-scenery-veil { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--background-end) 82%, transparent), transparent 72%); }
 .display-downtime-screen { background: radial-gradient(ellipse at 15% 15%, color-mix(in srgb, var(--aero-glow) 9%, transparent), transparent 60%), var(--background-end); }
-.display-downtime-screen .downtime-prayer-row { background: var(--surface-raised); border: 1px solid var(--border-color); box-shadow: var(--surface-shadow); }
+.downtime-prayer-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0 16px; }
+.downtime-prayer-table th:first-child { width: 40%; padding-left: 40px; text-align: left; }
+.downtime-prayer-table thead th { font-size: 28px; line-height: 1.2; font-weight: 600; opacity: .7; }
+.downtime-prayer-table tbody th { font-size: 36px; font-weight: 600; letter-spacing: .025em; text-transform: uppercase; }
+.downtime-prayer-table td { font-size: 48px; line-height: 1; font-weight: 700; text-align: center; }
+.downtime-prayer-table tbody :is(th, td) { height: 96px; background: var(--surface-raised); border: solid var(--border-color); border-width: 1px 0; }
+.downtime-prayer-table tbody th { border-left-width: 1px; border-radius: 16px 0 0 16px; }
+.downtime-prayer-table tbody td:last-child { border-right-width: 1px; border-radius: 0 16px 16px 0; }
+.downtime-prayer-table tbody tr { border-radius: 16px; box-shadow: var(--surface-shadow); }
 .islamic-backdrop-downtime { opacity: .7; }
 
 /* Athan countdown: covers just the "Time until" strip at the bottom of the stage. It is drawn above

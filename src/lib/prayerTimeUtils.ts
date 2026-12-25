@@ -3,9 +3,15 @@ import { getJumuahTime, isFriday, type JumuahTimes } from '@/lib/jumuah';
 import type { PrayerTimes } from '@/lib/normalizePrayerTimes'
 
 const MINUTES_PER_DAY = 24 * 60
-const NORMAL_DOWNTIME_DELAY_MINUTES = 60
+/** Off-peak mode starts this long after Isha jama'at, once the post-prayer table (8 minutes) has gone. */
+const DOWNTIME_DELAY_AFTER_JAMAAT_MINUTES = 15
+/** Used when Isha jama'at is missing: long enough after the start not to hide the prayer itself. */
+const DOWNTIME_DELAY_AFTER_START_MINUTES = 60
+/** Isha, then Taraweh, then about an hour after Taraweh finishes. */
 const RAMADAN_DOWNTIME_DELAY_MINUTES = 3 * 60
-const DOWNTIME_END_BUFFER_MINUTES = 60
+/** Off-peak mode ends this long before Fajr athan, or before jama'at when the athan time is missing. */
+const DOWNTIME_END_BEFORE_ATHAN_MINUTES = 10
+const DOWNTIME_END_BEFORE_JAMAAT_MINUTES = 60
 
 export interface JamaatRow {
   name: string
@@ -46,22 +52,28 @@ export function addMinutesToTime(time: string, minutesToAdd: number): string {
   return minutesToTime(timeToMinutes(time) + minutesToAdd)
 }
 
+/** Off-peak mode: from after Isha jama'at until shortly before Fajr athan. */
 export function isInDowntimeWindow(
-  prayerTimes: Pick<PrayerTimes, 'ishaJamaat' | 'fajrJamaat'> & Partial<PrayerTimes> | null,
+  prayerTimes: Pick<PrayerTimes, 'ishaStart' | 'ishaJamaat' | 'fajrStart' | 'fajrJamaat'> | null,
   currentMinutes: number,
   isRamadanPeriod: boolean
 ): boolean {
-  // Without a jama'at time, that prayer's start is close enough; without either, stay on the normal screen.
+  // When one of a prayer's times is missing, use the other; without either, stay on the normal screen.
   const isha = prayerTimes?.ishaJamaat ?? prayerTimes?.ishaStart
-  const fajr = prayerTimes?.fajrJamaat ?? prayerTimes?.fajrStart
+  const fajr = prayerTimes?.fajrStart ?? prayerTimes?.fajrJamaat
   if (!isha || !fajr) return false
 
   const delayAfterIsha = isRamadanPeriod
     ? RAMADAN_DOWNTIME_DELAY_MINUTES
-    : NORMAL_DOWNTIME_DELAY_MINUTES
+    : prayerTimes?.ishaJamaat
+    ? DOWNTIME_DELAY_AFTER_JAMAAT_MINUTES
+    : DOWNTIME_DELAY_AFTER_START_MINUTES
+  const endBeforeFajr = prayerTimes?.fajrStart
+    ? DOWNTIME_END_BEFORE_ATHAN_MINUTES
+    : DOWNTIME_END_BEFORE_JAMAAT_MINUTES
 
   const downtimeStart = timeToMinutes(isha) + delayAfterIsha
-  let downtimeEnd = timeToMinutes(fajr) - DOWNTIME_END_BUFFER_MINUTES
+  let downtimeEnd = timeToMinutes(fajr) - endBeforeFajr
 
   if (downtimeEnd <= downtimeStart) {
     downtimeEnd += MINUTES_PER_DAY

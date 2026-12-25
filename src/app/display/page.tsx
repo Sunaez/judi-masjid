@@ -282,7 +282,7 @@ function DisplayContent() {
             </div>
           )}
 
-          {/* Over both screens: Fajr's athan can fall while off-peak mode is still showing. */}
+          {/* Over both screens, so an athan still shows when off-peak mode is switched on by hand. */}
           <AthanOverlay />
         </div>
       </div>

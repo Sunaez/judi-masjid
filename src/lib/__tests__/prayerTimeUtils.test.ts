@@ -92,15 +92,29 @@ describe('prayerTimeUtils', () => {
   describe('off-peak downtime window', () => {
     const downtimeTimes: RawPrayerTimes = {
       ...mockPrayerTimes,
+      fajrStart: '05:00',
       fajrJamaat: '05:30',
+      ishaStart: '20:00',
       ishaJamaat: '21:00',
     }
 
-    it('starts one hour after Isha and ends exactly one hour before Fajr', () => {
-      expect(isInDowntimeWindow(downtimeTimes, 21 * 60 + 59, false)).toBe(false)
-      expect(isInDowntimeWindow(downtimeTimes, 22 * 60, false)).toBe(true)
-      expect(isInDowntimeWindow(downtimeTimes, 4 * 60 + 29, false)).toBe(true)
-      expect(isInDowntimeWindow(downtimeTimes, 4 * 60 + 30, false)).toBe(false)
+    it('starts 15 minutes after Isha jama\'at and ends 10 minutes before Fajr athan', () => {
+      expect(isInDowntimeWindow(downtimeTimes, 21 * 60 + 14, false)).toBe(false)
+      expect(isInDowntimeWindow(downtimeTimes, 21 * 60 + 15, false)).toBe(true)
+      expect(isInDowntimeWindow(downtimeTimes, 4 * 60 + 49, false)).toBe(true)
+      expect(isInDowntimeWindow(downtimeTimes, 4 * 60 + 50, false)).toBe(false)
+    })
+
+    it('waits an hour after Isha\'s start when its jama\'at is missing', () => {
+      const times = { ...downtimeTimes, ishaJamaat: null }
+      expect(isInDowntimeWindow(times, 20 * 60 + 59, false)).toBe(false)
+      expect(isInDowntimeWindow(times, 21 * 60, false)).toBe(true)
+    })
+
+    it('ends an hour before Fajr jama\'at when the athan time is missing', () => {
+      const times = { ...downtimeTimes, fajrStart: null }
+      expect(isInDowntimeWindow(times, 4 * 60 + 29, false)).toBe(true)
+      expect(isInDowntimeWindow(times, 4 * 60 + 30, false)).toBe(false)
     })
 
     it('keeps the overnight window active after midnight', () => {
@@ -113,13 +127,14 @@ describe('prayerTimeUtils', () => {
     it('starts three hours after Isha during the Ramadan period', () => {
       expect(isInDowntimeWindow(downtimeTimes, 23 * 60 + 59, true)).toBe(false)
       expect(isInDowntimeWindow(downtimeTimes, 0, true)).toBe(true)
-      expect(isInDowntimeWindow(downtimeTimes, 4 * 60 + 29, true)).toBe(true)
-      expect(isInDowntimeWindow(downtimeTimes, 4 * 60 + 30, true)).toBe(false)
+      expect(isInDowntimeWindow(downtimeTimes, 4 * 60 + 49, true)).toBe(true)
+      expect(isInDowntimeWindow(downtimeTimes, 4 * 60 + 50, true)).toBe(false)
     })
 
     it('does not wrap into a full-day downtime when Ramadan Isha runs past the Fajr cutoff', () => {
       const tightRamadanTimes: RawPrayerTimes = {
         ...mockPrayerTimes,
+        fajrStart: '01:30',
         fajrJamaat: '02:00',
         ishaJamaat: '22:30',
       }
