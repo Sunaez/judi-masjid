@@ -1,6 +1,6 @@
 # Plan: missing prayer times, error handling, and the athan countdown
 
-Status: **phases 1 to 3 are built; phase 4 is not started.** Phase 0 (uploading January 2027) is a data task
+Status: **phases 1 to 4 are built.** Phase 0 (uploading January 2027) is a data task
 for the masjid. "What happens today" below describes the code before phase 1. Based on the code at `d5bc19a` and a read of the live
 `prayerTimes` collection on 25 December 2026 (396 days, 1 Dec 2025 to 31 Dec 2026).
 
@@ -79,7 +79,8 @@ which is wrong, so both are shown as entered, the athan is skipped, and admin ge
 1. **Keep good times on screen.** Only show an error when there are no usable times. A failed refresh keeps the
    existing small "Timetable refresh delayed" note.
 2. **Website error pages:** `not-found.tsx`, `error.tsx` for the public site and admin, and `global-error.tsx`,
-   each with a retry and a way home.
+   each with a way home, and a retry on the error pages. If the display itself fails completely, it checks the
+   connection every 30 seconds and restarts by itself.
 3. **Prevent it at the source, in admin:**
    - a dashboard warning such as "January 2027 has no prayer times" or "31 July: Asr jama'at is missing",
      covering the next 14 days;
