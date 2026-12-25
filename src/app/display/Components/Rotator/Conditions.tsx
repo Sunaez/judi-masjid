@@ -6,7 +6,7 @@ import { mosqueMinutes, MOSQUE_TIME_ZONE } from '@/lib/mosqueClock';
 import { useEffect, useMemo, useReducer } from 'react';
 import type { MessageWithConditions } from './Messages';
 import type { ConditionData } from './types';
-import type { RawPrayerTimes } from '@/app/FetchPrayerTimes';
+import type { PrayerTimes } from '@/lib/normalizePrayerTimes';
 import { isValidCondition } from './validation';
 
 /**
@@ -16,7 +16,7 @@ import { isValidCondition } from './validation';
 export function useWeatherMessages(
   all: MessageWithConditions[],
   currentWeather: string | null,
-  prayerTimes: RawPrayerTimes | null = null
+  prayerTimes: PrayerTimes | null = null
 ) {
   const eligible = useValidMessages(all, prayerTimes, currentWeather);
   return useMemo(() => {
@@ -35,7 +35,7 @@ export function useWeatherMessages(
 
 export default function useValidMessages(
   all: MessageWithConditions[],
-  prayerTimes: RawPrayerTimes | null,
+  prayerTimes: PrayerTimes | null,
   currentWeather: string | null
 ) {
   const [, refreshClock] = useReducer((value: number) => value + 1, 0);
@@ -83,7 +83,7 @@ export default function useValidMessages(
             return cond.entries.some(e => {
               // Maghrib only has 'maghrib', other prayers have 'xxxJamaat'
               const prayerName = e.name.toLowerCase();
-              const key = (prayerName === 'maghrib' ? 'maghrib' : prayerName + 'Jamaat') as keyof RawPrayerTimes;
+              const key = (prayerName === 'maghrib' ? 'maghrib' : prayerName + 'Jamaat') as keyof PrayerTimes;
               const ts  = prayerTimes[key];
               if (!ts) return false;
               const [h,m] = ts.split(':').map(Number);

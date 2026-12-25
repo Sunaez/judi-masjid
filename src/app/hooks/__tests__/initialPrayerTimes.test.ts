@@ -35,8 +35,8 @@ describe('acceptInitialTimes (server-rendered times are for today in London)', (
     expect(acceptInitialTimes({ date: '28/03/2026', times }, new Date('2026-03-29T00:30:00Z'))).toBeNull()
   })
 
-  it('ignores missing or malformed times', () => {
+  it('skips only a malformed time, and ignores a day with none', () => {
     expect(acceptInitialTimes(null, halfPastMidnightBst)).toBeNull()
-    expect(acceptInitialTimes({ date: '15/06/2026', times: { ...times, fajrStart: 'soon' } }, halfPastMidnightBst)).toBeNull()
+    expect(acceptInitialTimes({ date: '15/06/2026', times: { ...times, fajrStart: 'soon' } }, halfPastMidnightBst)).toEqual({ ...times, fajrStart: null })
   })
 })

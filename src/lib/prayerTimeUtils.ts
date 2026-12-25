@@ -1,6 +1,6 @@
 import { mosqueMinutes, mosqueTimeOnDate } from '@/lib/mosqueClock';
 import { getJumuahTime, isFriday, type JumuahTimes } from '@/lib/jumuah';
-import type { RawPrayerTimes } from '@/app/FetchPrayerTimes'
+import type { PrayerTimes } from '@/lib/normalizePrayerTimes'
 
 const MINUTES_PER_DAY = 24 * 60
 const NORMAL_DOWNTIME_DELAY_MINUTES = 60
@@ -9,8 +9,9 @@ const DOWNTIME_END_BUFFER_MINUTES = 60
 
 export interface JamaatRow {
   name: string
-  startTime: string
-  jamaatTime: string
+  /** null when missing from the timetable. */
+  startTime: string | null
+  jamaatTime: string | null
 }
 
 export interface PostPrayerEvent {
@@ -46,18 +47,21 @@ export function addMinutesToTime(time: string, minutesToAdd: number): string {
 }
 
 export function isInDowntimeWindow(
-  prayerTimes: Pick<RawPrayerTimes, 'ishaJamaat' | 'fajrJamaat'> | null,
+  prayerTimes: Pick<PrayerTimes, 'ishaJamaat' | 'fajrJamaat'> & Partial<PrayerTimes> | null,
   currentMinutes: number,
   isRamadanPeriod: boolean
 ): boolean {
-  if (!prayerTimes) return false
+  // Without a jama'at time, that prayer's start is close enough; without either, stay on the normal screen.
+  const isha = prayerTimes?.ishaJamaat ?? prayerTimes?.ishaStart
+  const fajr = prayerTimes?.fajrJamaat ?? prayerTimes?.fajrStart
+  if (!isha || !fajr) return false
 
   const delayAfterIsha = isRamadanPeriod
     ? RAMADAN_DOWNTIME_DELAY_MINUTES
     : NORMAL_DOWNTIME_DELAY_MINUTES
 
-  const downtimeStart = timeToMinutes(prayerTimes.ishaJamaat) + delayAfterIsha
-  let downtimeEnd = timeToMinutes(prayerTimes.fajrJamaat) - DOWNTIME_END_BUFFER_MINUTES
+  const downtimeStart = timeToMinutes(isha) + delayAfterIsha
+  let downtimeEnd = timeToMinutes(fajr) - DOWNTIME_END_BUFFER_MINUTES
 
   if (downtimeEnd <= downtimeStart) {
     downtimeEnd += MINUTES_PER_DAY
@@ -76,7 +80,7 @@ export function isInDowntimeWindow(
   )
 }
 
-export function getJamaatRows(prayerTimes: RawPrayerTimes, includeTaraweh: boolean): JamaatRow[] {
+export function getJamaatRows(prayerTimes: PrayerTimes, includeTaraweh: boolean): JamaatRow[] {
   const rows: JamaatRow[] = [
     { name: 'Fajr', startTime: prayerTimes.fajrStart, jamaatTime: prayerTimes.fajrJamaat },
     { name: 'Dhuhr', startTime: prayerTimes.dhuhrStart, jamaatTime: prayerTimes.dhuhrJamaat },
@@ -85,7 +89,7 @@ export function getJamaatRows(prayerTimes: RawPrayerTimes, includeTaraweh: boole
     { name: 'Isha', startTime: prayerTimes.ishaStart, jamaatTime: prayerTimes.ishaJamaat },
   ]
 
-  if (includeTaraweh) {
+  if (includeTaraweh && prayerTimes.ishaJamaat) {
     const tarawehTime = addMinutesToTime(prayerTimes.ishaJamaat, 20)
     rows.push({
       name: 'Taraweh',
@@ -97,15 +101,15 @@ export function getJamaatRows(prayerTimes: RawPrayerTimes, includeTaraweh: boole
   return rows
 }
 
-export function getPostPrayerEvents(prayerTimes: RawPrayerTimes, includeTaraweh: boolean): PostPrayerEvent[] {
-  return getJamaatRows(prayerTimes, includeTaraweh).map(row => ({
-    name: row.name,
-    time: row.jamaatTime,
-  }))
+/** Jama'ats with a time; a missing one is skipped. */
+export function getPostPrayerEvents(prayerTimes: PrayerTimes, includeTaraweh: boolean): PostPrayerEvent[] {
+  return getJamaatRows(prayerTimes, includeTaraweh).flatMap(row =>
+    row.jamaatTime ? [{ name: row.name, time: row.jamaatTime }] : []
+  )
 }
 
 export function findActivePostPrayerEvent(
-  prayerTimes: RawPrayerTimes | null,
+  prayerTimes: PrayerTimes | null,
   now: Date,
   includeTaraweh: boolean,
   windowMinutes: number = 5,
@@ -148,11 +152,11 @@ export interface NextPrayer {
 }
 
 /**
- * The next jama'at today (London), or null once Isha has started.
+ * The next jama'at today (London), or null once Isha has started. A missing time is skipped.
  * On Fridays, when the Jumu'ah times are given, Jumu'ah takes Dhuhr's place.
  */
 export function getNextPrayer(
-  prayerTimes: RawPrayerTimes | null,
+  prayerTimes: PrayerTimes | null,
   now: Date = new Date(),
   jumuahTimes?: JumuahTimes
 ): NextPrayer | null {
@@ -162,10 +166,60 @@ export function getNextPrayer(
       ? { name: "Jumu'ah", time: getJumuahTime(now, jumuahTimes) }
       : { name: row.name, time: row.jamaatTime }
   )
-  for (const row of rows) {
-    const [hours, minutes] = row.time.split(':').map(Number)
+  for (const { name, time } of rows) {
+    if (!time) continue
+    const [hours, minutes] = time.split(':').map(Number)
     const at = mosqueTimeOnDate(hours, minutes, now)
-    if (at.getTime() > now.getTime()) return { ...row, at }
+    if (at.getTime() > now.getTime()) return { name, time, at }
+  }
+  return null
+}
+
+/** How long the "it is now time" message stays up, and how long the countdown before it runs. */
+export const ATHAN_MESSAGE_MS = 2 * 60_000
+export const ATHAN_COUNTDOWN_MS = 60_000
+/** Isha's athan needs room for its message before the one-minute jama'at countdown. */
+const ISHA_MIN_GAP_MINUTES = 3
+
+export interface AthanPhase {
+  phase: 'countdown' | 'athan'
+  name: string
+  /** The athan as an instant on the masjid's clock. */
+  at: Date
+  /** Jama'at (or Jumu'ah on Fridays), or null when missing from the timetable. */
+  jamaat: { label: string; time: string } | null
+}
+
+/**
+ * The athan to announce now: from one minute before a prayer's start until two minutes after.
+ * Maghrib is never announced (it is prayed at the athan), and Isha only when its jama'at is later.
+ * A prayer with no start time, or whose jama'at isn't after its start, is skipped.
+ */
+export function getAthanPhase(
+  prayerTimes: PrayerTimes | null,
+  now: Date = new Date(),
+  jumuahTimes?: JumuahTimes
+): AthanPhase | null {
+  if (!prayerTimes) return null
+  const friday = Boolean(jumuahTimes) && isFriday(now)
+  for (const { name, startTime, jamaatTime } of getJamaatRows(prayerTimes, false)) {
+    if (name === 'Maghrib' || !startTime) continue
+    const jumuah = friday && name === 'Dhuhr'
+    const time = jumuah ? getJumuahTime(now, jumuahTimes) : jamaatTime
+    const gap = time ? timeToMinutes(time) - timeToMinutes(startTime) : null
+    if (name === 'Isha' && (gap === null || gap < ISHA_MIN_GAP_MINUTES)) continue
+    if (gap !== null && gap <= 0) continue
+
+    const [hours, minutes] = startTime.split(':').map(Number)
+    const at = mosqueTimeOnDate(hours, minutes, now)
+    const sinceAthan = now.getTime() - at.getTime()
+    if (sinceAthan < -ATHAN_COUNTDOWN_MS || sinceAthan >= ATHAN_MESSAGE_MS) continue
+    return {
+      phase: sinceAthan < 0 ? 'countdown' : 'athan',
+      name,
+      at,
+      jamaat: time ? { label: jumuah ? "Jumu'ah" : "Jama'at", time } : null,
+    }
   }
   return null
 }

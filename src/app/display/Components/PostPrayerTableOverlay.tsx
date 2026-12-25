@@ -137,10 +137,10 @@ export default function PostPrayerTableOverlay() {
                   {row.name}
                 </td>
                 <td className="py-5 text-6xl font-bold border border-[var(--secondary-color)]">
-                  {row.startTime}
+                  {row.startTime ?? '—'}
                 </td>
                 <td className="py-5 text-6xl font-bold border border-[var(--secondary-color)]">
-                  {row.jamaatTime}
+                  {row.jamaatTime ?? '—'}
                 </td>
               </tr>
             ))}

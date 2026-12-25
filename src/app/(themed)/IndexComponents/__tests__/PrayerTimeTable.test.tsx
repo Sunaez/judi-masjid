@@ -36,12 +36,15 @@ const basePrayerTimes = {
 
 let mockIsRamadan = false
 let mockError: string | null = null
+let mockTimes: Record<string, string | null> | null = basePrayerTimes
+let mockDayMissing = false
 let mockTimesDate = '18/02/2026'
 let mockTimetable: { label: string; fileName: string; version: string } | null = null
 
 jest.mock('../../../display/context/PrayerTimesContext', () => ({
   usePrayerTimesContext: () => ({
-    prayerTimes: basePrayerTimes,
+    prayerTimes: mockTimes,
+    isDayMissing: mockDayMissing,
     timesDate: mockTimesDate,
     jumuahTimes: { winter: '12:45', summer: '13:30' },
     timetable: mockTimetable,
@@ -64,6 +67,8 @@ describe('PrayerTimeTable', () => {
     mockTimesDate = '18/02/2026'
     mockTimetable = null
     mockError = null
+    mockTimes = basePrayerTimes
+    mockDayMissing = false
     global.fetch = jest.fn(() => Promise.resolve({ ok: true })) as unknown as typeof fetch
   })
 
@@ -109,10 +114,37 @@ describe('PrayerTimeTable', () => {
 
   it("still offers the timetable when today's times fail to load", () => {
     mockError = 'offline'
+    mockTimes = null
     mockTimetable = { label: 'December 2026', fileName: 'December 2026 Timetable.jpg', version: 'abc123' }
     render(<PrayerTimeTable />)
     expect(screen.getByText('Failed to load prayer times')).toBeInTheDocument()
     expect(screen.getByText(/Download December 2026$/).closest('a')).toHaveAttribute('href', '/timetable?v=abc123&download=1')
+  })
+
+  it('keeps showing loaded times when a refresh fails', () => {
+    mockError = 'offline'
+    render(<PrayerTimeTable />)
+    expect(screen.queryByText('Failed to load prayer times')).not.toBeInTheDocument()
+    expect(screen.getByRole('row', { name: /Asr/ })).toHaveTextContent('16:15')
+  })
+
+  it('shows a dash for one missing time and keeps the rest', () => {
+    mockTimes = { ...basePrayerTimes, asrJamaat: null }
+    render(<PrayerTimeTable />)
+    const asr = screen.getByRole('row', { name: /Asr/ })
+    expect(asr).toHaveTextContent('15:30')
+    expect(asr).toHaveTextContent('—')
+    expect(asr).not.toHaveClass('prayer-row-muted')
+    expect(screen.getByRole('row', { name: /Maghrib/ })).toHaveTextContent('18:20')
+    expect(screen.getByText(/Some of today's times are not available yet/)).toBeInTheDocument()
+  })
+
+  it('says when today has no times at all', () => {
+    mockError = 'No prayer times found'
+    mockTimes = null
+    mockDayMissing = true
+    render(<PrayerTimeTable />)
+    expect(screen.getByText('No prayer times for today yet')).toBeInTheDocument()
   })
 
   it('shows the Ramadan banner and the timetable image once, with a single download link', () => {

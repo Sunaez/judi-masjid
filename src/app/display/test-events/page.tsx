@@ -73,7 +73,7 @@ export default function DisplayEventsTestPage() {
             <div>First 10 Days: <strong>{String(isFirstTenRamadanDays)}</strong></div>
             <div>Last 10 Days: <strong>{String(isLastTenRamadanDays)}</strong></div>
             <div>Downtime Mode: <strong>{String(isDowntime)}</strong></div>
-            <div>Taraweh Time: <strong>{addMinutesToTime(prayerTimes.ishaJamaat, 20)}</strong></div>
+            <div>Taraweh Time: <strong>{prayerTimes.ishaJamaat ? addMinutesToTime(prayerTimes.ishaJamaat, 20) : '—'}</strong></div>
             <div>
               Active Post-Prayer Window:{' '}
               <strong>{activePostPrayer ? activePostPrayer.name : 'None'}</strong>
@@ -130,10 +130,10 @@ export default function DisplayEventsTestPage() {
               {jamaatRows.map(row => (
                 <tr key={row.name}>
                   <td className="p-3 border border-[var(--secondary-color)]">{row.name}</td>
-                  <td className="p-3 border border-[var(--secondary-color)]">{row.startTime}</td>
-                  <td className="p-3 border border-[var(--secondary-color)]">{row.jamaatTime}</td>
+                  <td className="p-3 border border-[var(--secondary-color)]">{row.startTime ?? '—'}</td>
+                  <td className="p-3 border border-[var(--secondary-color)]">{row.jamaatTime ?? '—'}</td>
                   <td className="p-3 border border-[var(--secondary-color)]">
-                    {row.jamaatTime} - {addMinutesToTime(row.jamaatTime, 5)}
+                    {row.jamaatTime ? `${row.jamaatTime} - ${addMinutesToTime(row.jamaatTime, 5)}` : '—'}
                   </td>
                 </tr>
               ))}

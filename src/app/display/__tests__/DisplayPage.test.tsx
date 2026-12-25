@@ -13,6 +13,7 @@ jest.mock('../Components/PrayerTimeline', () => ({
   default: () => <div data-testid="prayer-timeline">Prayer Timeline Component</div>,
 }));
 
+jest.mock('../Components/AthanOverlay', () => ({ __esModule: true, default: () => <div data-testid="athan-overlay" /> }));
 jest.mock('../Components/PrayerOverlay', () => ({
   __esModule: true,
   default: () => <div data-testid="prayer-overlay">Prayer Overlay Component</div>,
@@ -138,6 +139,12 @@ describe('Display Page', () => {
   });
 
   describe('Downtime Mode', () => {
+    it("still renders the athan overlay, for an early Fajr", async () => {
+      mockIsDowntime = true;
+      render(<Display />);
+      expect(await screen.findByTestId('athan-overlay')).toBeInTheDocument();
+    });
+
     it('should render DowntimeDisplay in downtime mode', async () => {
       mockIsDowntime = true;
       render(<Display />);

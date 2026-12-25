@@ -3,6 +3,7 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import { gsap } from 'gsap'
 import { ThemeProvider } from '../ThemeProvider'
 import Display from '../page'
+import { cacheTimetable } from '@/lib/timetableCache'
 import { subscribeSlideshowSettings } from '@/lib/firebase/slideshowSettings'
 
 const mockContext = {
@@ -14,6 +15,7 @@ jest.mock('../context/PrayerTimesContext', () => ({ usePrayerTimesContext: () =>
 jest.mock('../context/DebugContext', () => ({ useDebugContext: () => ({ downtimeOverrideActive: false }) }))
 jest.mock('../Components/Rotator', () => ({ __esModule: true, default: () => <div data-testid="rotator" /> }))
 jest.mock('../Components/PrayerTimeline', () => ({ __esModule: true, default: () => null }))
+jest.mock('../Components/AthanOverlay', () => ({ __esModule: true, default: () => <div data-testid="athan-overlay" /> }));
 jest.mock('../Components/PrayerOverlay', () => ({ __esModule: true, default: () => null }))
 jest.mock('../Components/PostPrayerTableOverlay', () => ({ __esModule: true, default: () => null }))
 jest.mock('../Components/DowntimeDisplay', () => ({ __esModule: true, default: () => <div data-testid="downtime" /> }))
@@ -44,6 +46,19 @@ it('keeps usable display content mounted when a refresh fails with valid cached 
   mockContext.error = 'Request timed out'
   rerender(<ThemeProvider><div data-testid="display-content" /></ThemeProvider>)
   expect(screen.queryByTestId('display-content')).toBeInTheDocument()
+})
+
+it('keeps the display running, with last known day/night colours, when today has no times', () => {
+  jest.setSystemTime(new Date('2026-09-09T22:00:00Z'))
+  document.documentElement.classList.remove('dark')
+  cacheTimetable('08/09/2026', mockContext.prayerTimes)
+  const saved = mockContext.prayerTimes
+  try {
+    Object.assign(mockContext, { prayerTimes: null, error: 'No prayer times found' })
+    render(<ThemeProvider><div data-testid="display-content" /></ThemeProvider>)
+    expect(screen.getByTestId('display-content')).toBeInTheDocument()
+    expect(document.documentElement).toHaveClass('dark')
+  } finally { mockContext.prayerTimes = saved }
 })
 
 it('does not indefinitely block normal display on a stalled slideshow settings subscription', () => {

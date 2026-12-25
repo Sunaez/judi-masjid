@@ -27,8 +27,8 @@ kiosk styles are in `src/app/display/display.css`.
 The home page follows the device appearance by default and remembers the theme
 chosen with its sun/moon button. The display changes automatically at sunrise
 and Maghrib, and scales a 1920 × 1080 layout to the desktop screen. Its existing
-`4` shortcut previews the other palette, `1` previews off-peak mode, and `H`
-shows the display shortcuts. The home page supports mobile bottom navigation,
+`4` shortcut previews the other palette, `1` previews off-peak mode, `8` previews
+the athan countdown, and `H` shows the display shortcuts. The home page supports mobile bottom navigation,
 keyboard navigation, reduced motion and reduced transparency.
 
 ## Admin Access

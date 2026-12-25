@@ -1,6 +1,7 @@
 # Plan: missing prayer times, error handling, and the athan countdown
 
-Status: **planned, nothing built yet.** Based on the code at `d5bc19a` and a read of the live
+Status: **phases 1 and 2 are built; phases 3 and 4 are not started.** Phase 0 (uploading January 2027) is a data task
+for the masjid. "What happens today" below describes the code before phase 1. Based on the code at `d5bc19a` and a read of the live
 `prayerTimes` collection on 25 December 2026 (396 days, 1 Dec 2025 to 31 Dec 2026).
 
 ## Do this first: January 2027 is not in Firebase
@@ -64,7 +65,7 @@ which is wrong, so both are shown as entered, the athan is skipped, and admin ge
 
 ### What people see
 
-- **Tables (display and website):** "—" for the missing time. The website adds a line pointing to the monthly
+- **Tables:** "—" for the missing time (the display's "upcoming prayers" slide leaves the prayer out). The website adds a line pointing to the monthly
   timetable download.
 - **Timeline:** a prayer with no jama'at time is left off.
 - **After a fix in admin:** the missing time appears at the next refresh, normally within 5 minutes.

@@ -140,11 +140,10 @@ it('rechecks prayer windows when a delayed timer wakes after the clock changes',
   expect(fetchTimes).toHaveBeenCalledTimes(2)
 })
 
-it.each(['network', 'missing', 'invalid'])('preserves current-day data during %s failure and clears errors on unchanged recovery', async failure => {
+it.each(['network', 'missing'])('preserves current-day data during %s failure and clears errors on unchanged recovery', async failure => {
   fetchTimes.mockResolvedValueOnce(times)
   if (failure === 'network') fetchTimes.mockRejectedValueOnce(new Error('temporary offline'))
   if (failure === 'missing') fetchTimes.mockResolvedValueOnce(null)
-  if (failure === 'invalid') fetchTimes.mockResolvedValueOnce({ ...times, fajrStart: '25:00' })
   const { result } = renderHook(usePrayerTimesFromFirebase)
   await flush()
   const originalTimes = result.current.times
@@ -155,6 +154,26 @@ it.each(['network', 'missing', 'invalid'])('preserves current-day data during %s
   await advance(5 * 60_000)
   expect(result.current.error).toBeNull()
   expect(result.current.times).toBe(originalTimes)
+})
+
+it.each(['', '25:00', undefined])('skips only the time that is %p and keeps the rest of the day', async bad => {
+  fetchTimes.mockResolvedValue({ ...times, asrJamaat: bad })
+  const { result } = renderHook(usePrayerTimesFromFirebase)
+  await flush()
+  expect(result.current.times).toEqual({ ...times, asrJamaat: null })
+  expect(result.current.error).toBeNull()
+  await advance(5 * 60_000)
+  expect(fetchTimes).toHaveBeenCalledTimes(2)
+})
+
+it.each([null, { fajrStart: '' }])('reports a day with no usable times as missing, not as a connection failure', async record => {
+  fetchTimes.mockResolvedValue(record)
+  const { result } = renderHook(usePrayerTimesFromFirebase)
+  await flush()
+  expect(result.current).toMatchObject({ times: null, isDayMissing: true, isLoading: false, attempts: 0 })
+  fetchTimes.mockResolvedValue(times)
+  await advance(5 * 60_000)
+  expect(result.current).toMatchObject({ times, isDayMissing: false, error: null })
 })
 
 it('removes yesterday’s times at midnight even when today’s timetable is missing', async () => {

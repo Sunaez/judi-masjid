@@ -7,6 +7,7 @@ import { gsap } from 'gsap';
 import Rotator from './Components/Rotator';
 import PrayerTimeline from './Components/PrayerTimeline';
 import PrayerOverlay from './Components/PrayerOverlay';
+import AthanOverlay from './Components/AthanOverlay';
 import PostPrayerTableOverlay from './Components/PostPrayerTableOverlay';
 import DowntimeDisplay from './Components/DowntimeDisplay';
 import SlideshowOverlay from './Components/SlideshowOverlay';
@@ -280,6 +281,9 @@ function DisplayContent() {
               <DowntimeDisplay />
             </div>
           )}
+
+          {/* Over both screens: Fajr's athan can fall while off-peak mode is still showing. */}
+          <AthanOverlay />
         </div>
       </div>
     </div>

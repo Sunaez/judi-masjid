@@ -87,7 +87,8 @@ export default function PrayerTable({ displayDuration }: PrayerTableProps) {
     { name: 'Maghrib', time: prayerTimes.maghrib },
     { name: 'Isha',    time: prayerTimes.ishaJamaat },
   ];
-  const upcoming = allTimes.filter(({ time }) => toMin(time) > currentMin);
+  // A prayer with no jama'at time is left out.
+  const upcoming = allTimes.flatMap(({ name, time }) => time && toMin(time) > currentMin ? [{ name, time }] : []);
 
   if (upcoming.length === 0) {
     return (

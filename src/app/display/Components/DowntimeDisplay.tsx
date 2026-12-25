@@ -9,12 +9,12 @@ import {
   getTodayDateString,
   getTomorrowDateString,
 } from '@/lib/firebase/prayerTimes';
-import type { RawPrayerTimes } from '@/app/FetchPrayerTimes';
+import { normalizePrayerTimes, type PrayerTimes } from '@/lib/normalizePrayerTimes';
 import IslamicBackdrop from './IslamicBackdrop';
 
 import { useWeather } from '@/app/hooks/useWeather';
 import { withTimeout } from '@/lib/withTimeout';
-import { readTimetable, cacheTimetable, isValidTimetable } from '@/lib/timetableCache';
+import { readTimetable, cacheTimetable } from '@/lib/timetableCache';
 import { mosqueParts, mosqueTimeOnDate, MOSQUE_TIME_ZONE } from '@/lib/mosqueClock';
 
 const TIMETABLE_REFRESH_MS = 5 * 60_000;
@@ -40,7 +40,7 @@ export default function DowntimeDisplay() {
   const [now, setNow] = useState(() => new Date());
   const { weather } = useWeather();
   const [timetable, setTimetable] = useState<{
-    date: string; times: RawPrayerTimes | null; failed: boolean;
+    date: string; times: PrayerTimes | null; failed: false | 'missing' | 'error';
   } | null>(null);
 
   // Refs for GSAP animations
@@ -121,16 +121,15 @@ export default function DowntimeDisplay() {
     async function fetchDisplayPrayerTimes() {
       if (isCancelled) return;
       try {
-        const times = await withTimeout(
+        const times = normalizePrayerTimes(await withTimeout(
           getPrayerTimesByDate(prayerTimesDateString), TIMETABLE_TIMEOUT_MS, controller.signal
-        );
+        ));
         if (!isCancelled) {
-          if (times && !isValidTimetable(times)) throw new Error('Invalid timetable');
           if (times) cacheTimetable(prayerTimesDateString, times);
           setTimetable(previous => ({
             date: prayerTimesDateString,
             times: times ?? (previous?.date === prayerTimesDateString ? previous.times : null),
-            failed: !times,
+            failed: times ? false : 'missing',
           }));
         }
       } catch (error) {
@@ -139,7 +138,7 @@ export default function DowntimeDisplay() {
           setTimetable(previous => ({
             date: prayerTimesDateString,
             times: previous?.date === prayerTimesDateString ? previous.times : null,
-            failed: true,
+            failed: 'error',
           }));
         }
       } finally {
@@ -278,16 +277,18 @@ export default function DowntimeDisplay() {
                     {label}
                   </span>
                   <span className="text-5xl font-bold">
-                    {displayPrayerTimes[key as keyof RawPrayerTimes]}
+                    {displayPrayerTimes[key] ?? '—'}
                   </span>
                 </div>
               ))}
             </div>
           ) : (
             <div className="text-center text-3xl opacity-70" role="status">
-              {timetable?.date === prayerTimesDateString && timetable.failed
-                ? 'Prayer times unavailable. Retrying...'
-                : 'Loading prayer times...'}
+              {timetable?.date !== prayerTimesDateString || !timetable.failed
+                ? 'Loading prayer times...'
+                : timetable.failed === 'missing'
+                ? 'No prayer times for this day yet.'
+                : 'Prayer times unavailable. Retrying...'}
             </div>
           )}
         </div>

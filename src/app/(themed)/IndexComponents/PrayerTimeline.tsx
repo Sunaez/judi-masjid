@@ -7,6 +7,7 @@ import { getPrayerTimesByDate, getTomorrowDateString } from '@/lib/firebase/pray
 import { getJumuahTime, isFriday } from '@/lib/jumuah'
 import { mosqueTimeOnDate } from '@/lib/mosqueClock'
 import { getNextPrayer, type NextPrayer } from '@/lib/prayerTimeUtils'
+import { normalizePrayerTimes } from '@/lib/normalizePrayerTimes'
 import { readTimetable } from '@/lib/timetableCache'
 import { usePrayerTimesContext } from '../../display/context/PrayerTimesContext'
 import TimeUntil from './TimeUntil'
@@ -55,12 +56,15 @@ function useTomorrowFajr(enabled: boolean): NextPrayer | null {
     if (!tomorrow || fajr?.date === tomorrow) return
     let cancelled = false
     const cached = readTimetable(tomorrow)
-    if (cached) {
+    if (cached?.fajrJamaat) {
       setFajr({ date: tomorrow, time: cached.fajrJamaat })
       return
     }
     getPrayerTimesByDate(tomorrow)
-      .then(times => { if (!cancelled && times) setFajr({ date: tomorrow, time: times.fajrJamaat }) })
+      .then(record => {
+        const time = normalizePrayerTimes(record)?.fajrJamaat
+        if (!cancelled && time) setFajr({ date: tomorrow, time })
+      })
       .catch(error => console.warn("[PrayerTimeline] couldn't load tomorrow's Fajr:", error))
     return () => { cancelled = true }
   }, [tomorrow, fajr?.date])
@@ -70,8 +74,9 @@ function useTomorrowFajr(enabled: boolean): NextPrayer | null {
 }
 
 export default function PrayerTimeline() {
-  const { prayerTimes: times, jumuahTimes, isLoading, error } = usePrayerTimesContext()
-  const isError = !!error
+  const { prayerTimes: times, isDayMissing, jumuahTimes, isLoading, error } = usePrayerTimesContext()
+  // A failed refresh must not hide times we already have.
+  const isError = !!error && !times
   // No clock until mounted: the server render (cached for minutes) must match the first browser render.
   const [now, setNow] = useState<Date | null>(null)
 
@@ -89,14 +94,17 @@ export default function PrayerTimeline() {
 
     // On Fridays Jumu'ah takes Dhuhr's place.
     const midday = isFriday() ? { name: "Jumu'ah", time: getJumuahTime(new Date(), jumuahTimes) } : { name: 'Dhuhr', time: times.dhuhrJamaat }
-    const nextEvents: Event[] = [
-      { name: 'Fajr', type: 'prayer', timeString: times.fajrJamaat, time: toDate(times.fajrJamaat) },
-      { name: 'Sunrise', type: 'sunrise', timeString: times.sunrise, time: toDate(times.sunrise) },
-      { name: midday.name, type: 'prayer', timeString: midday.time, time: toDate(midday.time) },
-      { name: 'Asr', type: 'prayer', timeString: times.asrJamaat, time: toDate(times.asrJamaat) },
-      { name: 'Maghrib', type: 'prayer', timeString: times.maghrib, time: toDate(times.maghrib) },
-      { name: 'Isha', type: 'prayer', timeString: times.ishaJamaat, time: toDate(times.ishaJamaat) },
+    const rows: { name: string; type: Event['type']; timeString: string | null }[] = [
+      { name: 'Fajr', type: 'prayer', timeString: times.fajrJamaat },
+      { name: 'Sunrise', type: 'sunrise', timeString: times.sunrise },
+      { name: midday.name, type: 'prayer', timeString: midday.time },
+      { name: 'Asr', type: 'prayer', timeString: times.asrJamaat },
+      { name: 'Maghrib', type: 'prayer', timeString: times.maghrib },
+      { name: 'Isha', type: 'prayer', timeString: times.ishaJamaat },
     ]
+    // A missing time is left off the timeline.
+    const nextEvents: Event[] = rows.flatMap(({ timeString, ...row }) => timeString ? [{ ...row, timeString, time: toDate(timeString) }] : [])
+    if (nextEvents.length === 0) return { events: [], range: null }
 
     const start = new Date(nextEvents[0].time.getTime() - PRE_EVENT_HOURS * 3_600_000)
     const end = new Date(nextEvents[nextEvents.length - 1].time.getTime() + POST_EVENT_HOURS * 3_600_000)
@@ -133,6 +141,14 @@ export default function PrayerTimeline() {
   const todaysNext = useMemo(() => (now ? getNextPrayer(times, now, jumuahTimes) : null), [times, now, jumuahTimes])
   const tomorrowsFajr = useTomorrowFajr(Boolean(now && times && !todaysNext))
   const nextEvent = todaysNext ?? tomorrowsFajr
+
+  if (isDayMissing || (times && !range)) {
+    return (
+      <div className="py-8 text-center">
+        <p>No prayer times for today yet</p>
+      </div>
+    )
+  }
 
   if (isError) {
     return (
@@ -259,7 +275,7 @@ export default function PrayerTimeline() {
           </>
         ) : (
           <>
-            <p className="prayer-next-line">All of today&apos;s prayers have been prayed</p>
+            <p className="prayer-next-line">{times?.ishaJamaat ? <>All of today&apos;s prayers have been prayed</> : <>No more jama&apos;at times for today</>}</p>
             <p className="text-sm text-[var(--text-muted)]">Tomorrow&apos;s Fajr time will appear here shortly.</p>
           </>
         )}

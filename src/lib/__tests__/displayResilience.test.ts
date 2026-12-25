@@ -1,5 +1,5 @@
 import { mosqueDateKey, mosqueMinutes, mosqueTimeOnDate } from '../mosqueClock';
-import { cacheTimetable, readTimetable } from '../timetableCache';
+import { cacheTimetable, readLastKnownSunTimes, readTimetable } from '../timetableCache';
 import { recoveringSubscription } from '../recoveringSubscription';
 
 const times = { fajrStart: '05:00', fajrJamaat: '05:30', sunrise: '06:30', dhuhrStart: '12:00',
@@ -18,12 +18,20 @@ it.each([
   const date = new Date(start);
   expect(mosqueTimeOnDate(0, 0, date, 1).getTime() - date.getTime()).toBe(hours * 3_600_000);
 });
-it('never uses a cached timetable for another date and rejects malformed data', () => {
+it('never uses a cached timetable for another date and skips only malformed times', () => {
   cacheTimetable('09/09/2026', times);
   expect(readTimetable('09/09/2026')).toEqual(times);
   expect(readTimetable('10/09/2026')).toBeNull();
   cacheTimetable('10/09/2026', { ...times, fajrStart: '25:00' });
-  expect(readTimetable('10/09/2026')).toBeNull();
+  expect(readTimetable('10/09/2026')).toEqual({ ...times, fajrStart: null });
+  cacheTimetable('11/09/2026', { fajrStart: '' });
+  expect(readTimetable('11/09/2026')).toBeNull();
+});
+it('remembers the last sunrise and Maghrib for the day/night colours', () => {
+  expect(readLastKnownSunTimes()).toBeNull();
+  cacheTimetable('09/09/2026', times);
+  cacheTimetable('10/09/2026', { ...times, maghrib: '' });
+  expect(readLastKnownSunTimes()).toEqual({ sunrise: '06:30', maghrib: '18:30' });
 });
 it('bounds persistent timetable storage and expires old snapshots', () => {
   jest.useFakeTimers();

@@ -1,20 +1,14 @@
 // Server-side read of today's prayer times, so pages ship with them in the HTML.
 // Uses Firestore's REST API (the rules allow public reads) with Next's fetch cache, instead of
 // the browser SDK. Any failure returns null and the page falls back to fetching in the browser.
-import type { RawPrayerTimes } from '@/app/FetchPrayerTimes'
 import type { InitialPrayerTimes } from '@/app/hooks/usePrayerTimesFromFirebase'
 import { mosqueDateKey } from '@/lib/mosqueClock'
-import { isValidTimetable } from '@/lib/timetableCache'
+import { normalizePrayerTimes, PRAYER_TIME_KEYS } from '@/lib/normalizePrayerTimes'
 
 /** Pages and this fetch refresh at most every 10 minutes; admin saves refresh them at once. */
 export const PRAYER_TIMES_REVALIDATE_SECONDS = 600
 export const PRAYER_TIMES_CACHE_TAG = 'prayer-times'
 const REQUEST_TIMEOUT_MS = 5_000
-
-const FIELDS: (keyof RawPrayerTimes)[] = [
-  'fajrStart', 'fajrJamaat', 'sunrise', 'dhuhrStart', 'dhuhrJamaat',
-  'asrStart', 'asrJamaat', 'maghrib', 'ishaStart', 'ishaJamaat',
-]
 
 /** Firestore REST URL for a document path. FIRESTORE_EMULATOR_HOST points it at the emulator. */
 export function firestoreDocumentUrl(path: string): string | null {
@@ -48,8 +42,8 @@ export async function getInitialPrayerTimes(now: Date = new Date()): Promise<Ini
       return null
     }
     const body = (await response.json()) as { fields?: Record<string, { stringValue?: string }> }
-    const times = Object.fromEntries(FIELDS.map(key => [key, body.fields?.[key]?.stringValue])) as unknown as RawPrayerTimes
-    return isValidTimetable(times) ? { date, times } : null
+    const times = normalizePrayerTimes(Object.fromEntries(PRAYER_TIME_KEYS.map(key => [key, body.fields?.[key]?.stringValue])))
+    return times ? { date, times } : null
   } catch (error) {
     console.warn(`[prayerTimes] server read for ${date} failed:`, error instanceof Error ? error.message : error)
     return null

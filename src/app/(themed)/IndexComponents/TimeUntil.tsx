@@ -67,16 +67,18 @@ export default function TimeUntil({ eventName, eventTime, showLabel = true }: Ti
 
     // All prayer and jamaat times for the day, in chronological order
     // NOTE: Sunrise is excluded as it's not a prayer or jamaat
-    const prayers: PrayerEvent[] = [
-      { name: 'Fajr', time: toDate(prayerTimes.fajrStart) },
-      { name: 'Fajr Jamʿā', time: toDate(prayerTimes.fajrJamaat) },
-      { name: 'Dhuhr', time: toDate(prayerTimes.dhuhrStart) },
-      { name: 'Dhuhr Jamʿā', time: toDate(prayerTimes.dhuhrJamaat) },
-      { name: 'ʿAṣr', time: toDate(prayerTimes.asrStart) },
-      { name: 'ʿAṣr Jamʿā', time: toDate(prayerTimes.asrJamaat) },
-      { name: 'Maghrib', time: toDate(prayerTimes.maghrib) },
-      { name: 'ʿIshā', time: toDate(prayerTimes.ishaStart) },
-    ]
+    const prayers: PrayerEvent[] = ([
+      { name: 'Fajr', time: prayerTimes.fajrStart },
+      { name: 'Fajr Jamʿā', time: prayerTimes.fajrJamaat },
+      { name: 'Dhuhr', time: prayerTimes.dhuhrStart },
+      { name: 'Dhuhr Jamʿā', time: prayerTimes.dhuhrJamaat },
+      { name: 'ʿAṣr', time: prayerTimes.asrStart },
+      { name: 'ʿAṣr Jamʿā', time: prayerTimes.asrJamaat },
+      { name: 'Maghrib', time: prayerTimes.maghrib },
+      { name: 'ʿIshā', time: prayerTimes.ishaStart },
+    ] as { name: string; time: string | null }[])
+      // A missing time is skipped.
+      .flatMap(({ name, time }) => time ? [{ name, time: toDate(time) }] : [])
 
     // Find the first prayer time that's still in the future
     return prayers.find(prayer => prayer.time.getTime() > now.getTime()) || null
@@ -112,7 +114,7 @@ export default function TimeUntil({ eventName, eventTime, showLabel = true }: Ti
     )
   }
 
-  if (autoMode && error) {
+  if (autoMode && error && !prayerTimes) {
     return (
       <div className="w-full py-2 text-center text-sm md:text-xs text-red-500">
         Error loading prayer times

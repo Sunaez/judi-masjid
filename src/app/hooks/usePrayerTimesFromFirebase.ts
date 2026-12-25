@@ -1,30 +1,27 @@
 import { mosqueTimeOnDate } from '@/lib/mosqueClock';
 import { useEffect, useState } from 'react';
-import type { RawPrayerTimes } from '../FetchPrayerTimes';
 import { getPrayerTimesByDate, getTodayDateString } from '@/lib/firebase/prayerTimes';
 import { withTimeout } from '@/lib/withTimeout';
-import { readTimetable, cacheTimetable, isValidTimetable } from '@/lib/timetableCache';
+import { readTimetable, cacheTimetable } from '@/lib/timetableCache';
+import { normalizePrayerTimes, PRAYER_TIME_KEYS, type PrayerTimes } from '@/lib/normalizePrayerTimes';
 
 const POLL_MS = 5 * 60_000;
 const MIN_DELAY_MS = 1_000;
 const REQUEST_TIMEOUT_MS = 20_000;
-const TIME_PATTERN = /^(?:[01]?\d|2[0-3]):[0-5]\d$/;
-const PRAYER_KEYS: (keyof RawPrayerTimes)[] = [
-  'fajrStart', 'fajrJamaat', 'sunrise', 'dhuhrStart', 'dhuhrJamaat',
-  'asrStart', 'asrJamaat', 'maghrib', 'ishaStart', 'ishaJamaat',
-];
 
 function nextMidnight(now: Date): number {
   return mosqueTimeOnDate(0, 0, now, 1).getTime();
 }
 
 // Moving the candidate through sorted windows also handles overlapping windows.
-function nextAllowedFetch(candidate: number, times: RawPrayerTimes | null, now: Date): number {
+function nextAllowedFetch(candidate: number, times: PrayerTimes | null, now: Date): number {
   if (!times) return candidate;
-  const windows = PRAYER_KEYS.map(key => {
-    const [hours, minutes] = times[key].split(':').map(Number);
+  const windows = PRAYER_TIME_KEYS.flatMap(key => {
+    const time = times[key];
+    if (!time) return [];
+    const [hours, minutes] = time.split(':').map(Number);
     const prayer = mosqueTimeOnDate(hours, minutes, now);
-    return [prayer.getTime() - 3 * 60_000, prayer.getTime() + 5 * 60_000];
+    return [[prayer.getTime() - 3 * 60_000, prayer.getTime() + 5 * 60_000]];
   }).sort((a, b) => a[0] - b[0]);
 
   for (const [start, end] of windows) {
@@ -36,7 +33,7 @@ function nextAllowedFetch(candidate: number, times: RawPrayerTimes | null, now: 
 /** Times rendered on the server for one London date (DD/MM/YYYY). */
 export interface InitialPrayerTimes {
   date: string;
-  times: RawPrayerTimes;
+  times: PrayerTimes;
 }
 
 /**
@@ -44,14 +41,16 @@ export interface InitialPrayerTimes {
  * time zone the visitor's device is in. A page cached before midnight must not show
  * yesterday's times as today's.
  */
-export function acceptInitialTimes(initial: InitialPrayerTimes | null | undefined, now: Date = new Date()): RawPrayerTimes | null {
-  if (!initial || initial.date !== getTodayDateString(now) || !isValidTimetable(initial.times)) return null;
-  return initial.times;
+export function acceptInitialTimes(initial: InitialPrayerTimes | null | undefined, now: Date = new Date()): PrayerTimes | null {
+  if (!initial || initial.date !== getTodayDateString(now)) return null;
+  return normalizePrayerTimes(initial.times);
 }
 
 interface PrayerState {
   date: string;
-  times: RawPrayerTimes | null;
+  times: PrayerTimes | null;
+  // The day's record was read, but it doesn't exist or has no usable time (not a connection problem).
+  isDayMissing: boolean;
   error: string | null;
   isLoading: boolean;
   // Number of failed connection attempts since the last successful fetch.
@@ -65,7 +64,7 @@ export function usePrayerTimesFromFirebase(initial?: InitialPrayerTimes | null) 
   const [state, setState] = useState<PrayerState>(() => {
     const date = getTodayDateString();
     const times = acceptInitialTimes(initial);
-    return { date, times, error: null, isLoading: !times, attempts: 0 };
+    return { date, times, isDayMissing: false, error: null, isLoading: !times, attempts: 0 };
   });
 
   useEffect(() => {
@@ -73,8 +72,8 @@ export function usePrayerTimesFromFirebase(initial?: InitialPrayerTimes | null) 
     let timer: ReturnType<typeof setTimeout> | undefined;
     let date = getTodayDateString();
     // Prefer this device's cached copy; otherwise keep the server-rendered times (if they are for today).
-    let cachedTimes: RawPrayerTimes | null = readTimetable(date) ?? acceptInitialTimes(initial);
-    if (cachedTimes) setState({ date, times: cachedTimes, error: null, isLoading: false, attempts: 0 });
+    let cachedTimes: PrayerTimes | null = readTimetable(date) ?? acceptInitialTimes(initial);
+    if (cachedTimes) setState({ date, times: cachedTimes, isDayMissing: false, error: null, isLoading: false, attempts: 0 });
     let generation = 0;
     let requestController: AbortController | undefined;
 
@@ -93,7 +92,7 @@ export function usePrayerTimesFromFirebase(initial?: InitialPrayerTimes | null) 
       if (today !== date) {
         date = today;
         cachedTimes = readTimetable(date);
-        setState({ date, times: cachedTimes, error: null, isLoading: !cachedTimes, attempts: 0 });
+        setState({ date, times: cachedTimes, isDayMissing: false, error: null, isLoading: !cachedTimes, attempts: 0 });
       }
 
       const now = new Date();
@@ -115,19 +114,18 @@ export function usePrayerTimesFromFirebase(initial?: InitialPrayerTimes | null) 
       schedule(nextMidnight(now));
 
       try {
-        const newTimes = await withTimeout(getPrayerTimesByDate(requestDate), REQUEST_TIMEOUT_MS, request.signal);
+        const record = await withTimeout(getPrayerTimesByDate(requestDate), REQUEST_TIMEOUT_MS, request.signal);
+        // A missing or invalid time becomes null and is skipped; the rest of the day still loads.
+        const newTimes = normalizePrayerTimes(record);
         if (!isCurrent()) return;
         if (!newTimes) {
-          setState({ date, times: cachedTimes, isLoading: false, attempts: 0,
+          setState({ date, times: cachedTimes, isDayMissing: !cachedTimes, isLoading: false, attempts: 0,
             error: `No prayer times found for ${date}. Please sync from Google Sheets.` });
         } else {
-          if (!PRAYER_KEYS.every(key => typeof newTimes[key] === 'string' && TIME_PATTERN.test(newTimes[key]))) {
-            throw new Error(`Invalid prayer times for ${date}`);
-          }
-          if (!cachedTimes || !PRAYER_KEYS.every(key => cachedTimes![key] === newTimes[key])) {
+          if (!cachedTimes || !PRAYER_TIME_KEYS.every(key => cachedTimes![key] === newTimes[key])) {
             cachedTimes = newTimes;
           }
-          setState({ date, times: cachedTimes, error: null, isLoading: false, attempts: 0 });
+          setState({ date, times: cachedTimes, isDayMissing: false, error: null, isLoading: false, attempts: 0 });
           cacheTimetable(date, cachedTimes);
         }
       } catch (error) {
@@ -162,6 +160,7 @@ export function usePrayerTimesFromFirebase(initial?: InitialPrayerTimes | null) 
   return {
     times: isToday ? state.times : null,
     timesDate: isToday && state.times ? state.date : null,
+    isDayMissing: isToday && state.isDayMissing,
     error: isToday ? state.error : null,
     isLoading: !isToday || state.isLoading,
     attempts: state.attempts,

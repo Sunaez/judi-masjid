@@ -16,7 +16,7 @@ import EidPrayer from './Specials/EidPrayer';
 import PrayerTable from './Specials/PrayerTable';
 import Taraweh from './Specials/Taraweh';
 import Footer from './Footer';
-import { RawPrayerTimes } from '@/app/FetchPrayerTimes';
+import type { PrayerTimes } from '@/lib/normalizePrayerTimes';
 import { usePrayerTimesContext } from '@/app/display/context/PrayerTimesContext';
 import { useDebugContext } from '@/app/display/context/DebugContext';
 import { getRotatorSlotOrder, type RotatorSlotKey } from './slotConfig';
@@ -139,7 +139,7 @@ export default function Rotator() {
     if (!prayerTimes) return;
 
     // Keys we want to observe (+1min after these triggers)
-    type Key = keyof RawPrayerTimes;
+    type Key = keyof PrayerTimes;
     const triggerKeys: Key[] = [
       'fajrJamaat',
       'dhuhrJamaat',
@@ -153,6 +153,7 @@ export default function Rotator() {
 
     triggerKeys.forEach(key => {
       const timeStr = prayerTimes[key];      // e.g. "18:45"
+      if (!timeStr) return;
       const [h, m] = timeStr.split(':').map(Number);
       const fire = mosqueTimeOnDate(h, m + 1);         // schedule at HH:(MM+1):00
       const delay = fire.getTime() - now;
@@ -218,12 +219,12 @@ export default function Rotator() {
   }, [index, weatherMessages, slots]);
 
   // ─── Skip PrayerTable When All Prayers Have Passed ─────────────────────────────
-  // After Isha is finished for the day, skip the PrayerTable slot entirely.
+  // After Isha is finished for the day (or if there are no times today), skip these slots entirely.
   useEffect(() => {
     const slot = slots[index];
     if (!slot) return;
 
-    if (slot.type === 'special' && (slot.key === 'prayer-table' || slot.key === 'taraweh') && prayerTimes) {
+    if (slot.type === 'special' && (slot.key === 'prayer-table' || slot.key === 'taraweh')) {
       const toMin = (t: string) => {
         const [h, m] = t.split(':').map(Number);
         return h * 60 + m;
@@ -233,18 +234,19 @@ export default function Rotator() {
 
       // Check if all relevant prayers have passed (Taraweh is last during Ramadan)
       const allTimes = [
-        toMin(prayerTimes.fajrJamaat),
-        toMin(prayerTimes.dhuhrJamaat),
-        toMin(prayerTimes.asrJamaat),
-        toMin(prayerTimes.maghrib),
-        toMin(prayerTimes.ishaJamaat),
-      ];
-      if (effectiveRamadan) {
+        prayerTimes?.fajrJamaat,
+        prayerTimes?.dhuhrJamaat,
+        prayerTimes?.asrJamaat,
+        prayerTimes?.maghrib,
+        prayerTimes?.ishaJamaat,
+      ].flatMap(time => time ? [toMin(time)] : []);
+      const noTaraweh = slot.key === 'taraweh' && !prayerTimes?.ishaJamaat;
+      if (effectiveRamadan && prayerTimes?.ishaJamaat) {
         allTimes.push(toMin(addMinutesToTime(prayerTimes.ishaJamaat, 20)));
       }
       const allPassed = allTimes.every(t => currentMin > t);
 
-      if (allPassed) {
+      if (allPassed || noTaraweh) {
         // Skip to next slot
         setIndex(i => (i + 1) % slots.length);
       }
@@ -540,7 +542,7 @@ export default function Rotator() {
         : slot.key === 'taraweh'
         ? {
             displayDuration: DISPLAY_MS,
-            tarawehTime: prayerTimes ? addMinutesToTime(prayerTimes.ishaJamaat, 20) : '--:--',
+            tarawehTime: prayerTimes?.ishaJamaat ? addMinutesToTime(prayerTimes.ishaJamaat, 20) : '--:--',
           }
         : slot.key === 'welcome'
         ? { displayDuration: DISPLAY_MS, greetingText: welcomeGreetingText }

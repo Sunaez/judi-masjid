@@ -28,8 +28,8 @@ function TableSkeleton() {
 
 interface Row {
   name: string
-  start: string
-  /** null for Sunrise, which has no jama'at. */
+  /** null when missing from the timetable; '' when it doesn't apply. */
+  start: string | null
   jamaat: string | null
   Icon: typeof Sun
   note?: string
@@ -65,8 +65,9 @@ export default function PrayerTimesTable({
 }: {
   variant?: 'card' | 'inline'
 }) {
-  const { prayerTimes, timesDate, jumuahTimes, timetable, isLoading, error, isRamadan } = usePrayerTimesContext()
-  const isError = !!error
+  const { prayerTimes, timesDate, isDayMissing, jumuahTimes, timetable, isLoading, error, isRamadan } = usePrayerTimesContext()
+  // A failed refresh must not hide times we already have.
+  const isError = !!error && !prayerTimes
 
   // The masjid's date for the times shown, so the server render and the browser agree.
   const day = useMemo(() => {
@@ -88,7 +89,7 @@ export default function PrayerTimesTable({
     if (!prayerTimes || !day) return []
     return [
       { name: 'Fajr', start: prayerTimes.fajrStart, jamaat: prayerTimes.fajrJamaat, Icon: Sunrise },
-      { name: 'Sunrise', start: prayerTimes.sunrise, jamaat: null, Icon: Sun },
+      { name: 'Sunrise', start: prayerTimes.sunrise, jamaat: '', Icon: Sun },
       { name: 'Dhuhr', start: prayerTimes.dhuhrStart, jamaat: prayerTimes.dhuhrJamaat, Icon: Sun },
       { name: 'Asr', start: prayerTimes.asrStart, jamaat: prayerTimes.asrJamaat, Icon: CloudSun },
       { name: 'Maghrib', start: prayerTimes.maghrib, jamaat: prayerTimes.maghrib, Icon: Sunset },
@@ -97,6 +98,8 @@ export default function PrayerTimesTable({
       { name: "Jumu'ah", start: day.isFriday ? prayerTimes.dhuhrStart : '', jamaat: day.jumuah, Icon: Users, note: day.isFriday ? 'Today' : 'Fridays' },
     ]
   }, [prayerTimes, day])
+
+  const hasMissingTime = rows.some(row => row.start === null || row.jamaat === null)
 
   // The timetable published in admin (served by /timetable, whether it is in Storage or an
   // older upload), otherwise this month's bundled file if there is one.
@@ -133,8 +136,8 @@ export default function PrayerTimesTable({
     return (
       <section className={`${variant === 'card' ? 'aero-panel prayer-card min-h-full' : 'p-0'} flex items-center justify-center`}>
         <div className="text-center text-[var(--text-color)]">
-          <p className="text-xl mb-2">Failed to load prayer times</p>
-          <p className="text-sm">Please try refreshing the page</p>
+          <p className="text-xl mb-2">{isDayMissing ? 'No prayer times for today yet' : 'Failed to load prayer times'}</p>
+          <p className="text-sm">{isDayMissing ? 'Please check back soon.' : 'Please try refreshing the page'}</p>
           {timetableActions}
         </div>
       </section>
@@ -172,7 +175,7 @@ export default function PrayerTimesTable({
           {rows.map(({ name, start, jamaat, Icon, note }) => {
             const isNext = nextPrayer === name
             const className = [
-              jamaat === null && 'prayer-row-muted',
+              name === 'Sunrise' && 'prayer-row-muted',
               name === "Jumu'ah" && 'prayer-row-jumuah',
               name === "Jumu'ah" && day.isFriday && 'prayer-row-friday',
               isNext && 'prayer-row-next',
@@ -189,13 +192,18 @@ export default function PrayerTimesTable({
                     {isNext && <span className="prayer-next-badge">Next</span>}
                   </span>
                 </th>
-                <td>{start || <span aria-label="Not applicable">—</span>}</td>
-                <td>{jamaat ?? <span aria-label="No jama'at">—</span>}</td>
+                <td>{start || <span aria-label={start === null ? 'Not available' : 'Not applicable'}>—</span>}</td>
+                <td>{jamaat || <span aria-label={jamaat === null ? 'Not available' : "No jama'at"}>—</span>}</td>
               </tr>
             )
           })}
         </tbody>
       </table>
+      {hasMissingTime && (
+        <p className="prayer-table-note" role="status">
+          Some of today&apos;s times are not available yet{hasFile ? '. Please check the monthly timetable below.' : '.'}
+        </p>
+      )}
       <p className="prayer-table-note">
         Jama&apos;at is the congregational prayer. All times are local to the masjid. Islamic dates are calculated (Umm al-Qura).
       </p>

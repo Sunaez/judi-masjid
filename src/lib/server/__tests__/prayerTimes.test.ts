@@ -50,8 +50,14 @@ describe('server prayer times read', () => {
     fetchMock.mockRejectedValueOnce(new Error('network down'))
     await expect(getInitialPrayerTimes()).resolves.toBeNull()
 
-    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ fields: { fajrStart: { stringValue: '05:00' } } }) })
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ fields: { fajrStart: { stringValue: '' } } }) })
     await expect(getInitialPrayerTimes()).resolves.toBeNull()
+  })
+
+  it('keeps the rest of the day when one time is blank', async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ fields: { ...restDocument.fields, asrJamaat: { stringValue: '' } } }) })
+    const result = await getInitialPrayerTimes(new Date('2026-07-31T12:00:00Z'))
+    expect(result).toEqual({ date: '31/07/2026', times: { ...times, asrJamaat: null } })
   })
 
   it('skips the read when no Firebase project is configured', async () => {

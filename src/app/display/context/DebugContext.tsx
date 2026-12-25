@@ -20,6 +20,10 @@ interface DebugContextValue {
   prayerOverlayTestSignal: number;
   testPrayerOverlay: () => void;
 
+  // Signal to preview the athan countdown and message
+  athanTestSignal: number;
+  testAthan: () => void;
+
   // Signal to force post-prayer table preview
   postPrayerTableTestSignal: number;
   testPostPrayerTable: () => void;
@@ -48,6 +52,7 @@ const KEYBINDS = [
   { key: '5', description: 'Preview post-prayer table overlay (short test)' },
   { key: '6', description: 'Toggle Ramadan preview visuals (5-minute preview)' },
   { key: '7', description: 'Toggle simulated connection error' },
+  { key: '8', description: 'Preview the athan countdown and message (10s each)' },
   { key: 'I', description: 'Jump to the donation goal slide' },
   { key: 'H', description: 'Show/hide this help menu' },
 ];
@@ -62,6 +67,7 @@ const KEYBINDS = [
  * - 4: Toggle between light and dark mode
  * - 5: Force short post-prayer table preview
  * - 6: Toggle Ramadan preview visuals
+ * - 8: Preview the athan countdown and message
  * - I: Jump to the donation goal slide
  * - H: Show/hide keybinds help
  */
@@ -80,6 +86,7 @@ export function DebugProvider({ children }: { children: ReactNode }) {
   const [downtimeOverrideActive, setDowntimeOverrideActive] = useState<boolean>(false);
   const [rotatorAdvanceSignal, setRotatorAdvanceSignal] = useState(0);
   const [prayerOverlayTestSignal, setPrayerOverlayTestSignal] = useState(0);
+  const [athanTestSignal, setAthanTestSignal] = useState(0);
   const [postPrayerTableTestSignal, setPostPrayerTableTestSignal] = useState(0);
   const [ramadanPreviewActive, setRamadanPreviewActive] = useState(false);
   const [donationGoalPreviewSignal, setDonationGoalPreviewSignal] = useState(0);
@@ -155,6 +162,11 @@ export function DebugProvider({ children }: { children: ReactNode }) {
     showNotification('Prayer Overlay Test');
   }, [showNotification]);
 
+  const testAthan = useCallback(() => {
+    setAthanTestSignal(s => s + 1);
+    showNotification('Athan Test');
+  }, [showNotification]);
+
   const testPostPrayerTable = useCallback(() => {
     setPostPrayerTableTestSignal(s => s + 1);
     showNotification('Post-Prayer Table Test');
@@ -195,6 +207,7 @@ export function DebugProvider({ children }: { children: ReactNode }) {
     toggleDowntimeOverride,
     advanceRotator,
     testPrayerOverlay,
+    testAthan,
     testPostPrayerTable,
     toggleRamadanPreview,
     previewDonationGoal,
@@ -212,6 +225,7 @@ export function DebugProvider({ children }: { children: ReactNode }) {
       toggleDowntimeOverride,
       advanceRotator,
       testPrayerOverlay,
+      testAthan,
       testPostPrayerTable,
       toggleRamadanPreview,
       previewDonationGoal,
@@ -226,6 +240,7 @@ export function DebugProvider({ children }: { children: ReactNode }) {
     toggleDowntimeOverride,
     advanceRotator,
     testPrayerOverlay,
+    testAthan,
     testPostPrayerTable,
     toggleRamadanPreview,
     previewDonationGoal,
@@ -279,6 +294,9 @@ export function DebugProvider({ children }: { children: ReactNode }) {
             }
           }
           break;
+        case '8':
+          if (!handlers.showHelp) handlers.testAthan();
+          break;
         case 'i':
           if (!handlers.showHelp) handlers.previewDonationGoal();
           break;
@@ -301,6 +319,8 @@ export function DebugProvider({ children }: { children: ReactNode }) {
     advanceRotator,
     prayerOverlayTestSignal,
     testPrayerOverlay,
+    athanTestSignal,
+    testAthan,
     postPrayerTableTestSignal,
     testPostPrayerTable,
     ramadanPreviewActive,

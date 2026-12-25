@@ -56,26 +56,21 @@ function formatEventTime(event: Event): string {
 }
 
 function buildEvents(prayerTimes: NonNullable<ReturnType<typeof usePrayerTimesContext>['prayerTimes']>, includeTaraweh: boolean): Event[] {
-  const events: Event[] = [
-    { name: 'Fajr', type: 'jamaat', timeString: prayerTimes.fajrJamaat, time: toDate(prayerTimes.fajrJamaat) },
-    { name: 'Sunrise', type: 'sunrise', timeString: prayerTimes.sunrise, time: toDate(prayerTimes.sunrise) },
-    { name: 'Dhuhr', type: 'jamaat', timeString: prayerTimes.dhuhrJamaat, time: toDate(prayerTimes.dhuhrJamaat) },
-    { name: 'Asr', type: 'jamaat', timeString: prayerTimes.asrJamaat, time: toDate(prayerTimes.asrJamaat) },
-    { name: 'Maghrib', type: 'prayer', timeString: prayerTimes.maghrib, time: toDate(prayerTimes.maghrib) },
-    { name: 'Isha', type: 'prayer', timeString: prayerTimes.ishaJamaat, time: toDate(prayerTimes.ishaJamaat) },
+  const rows: { name: string; type: Event['type']; timeString: string | null }[] = [
+    { name: 'Fajr', type: 'jamaat', timeString: prayerTimes.fajrJamaat },
+    { name: 'Sunrise', type: 'sunrise', timeString: prayerTimes.sunrise },
+    { name: 'Dhuhr', type: 'jamaat', timeString: prayerTimes.dhuhrJamaat },
+    { name: 'Asr', type: 'jamaat', timeString: prayerTimes.asrJamaat },
+    { name: 'Maghrib', type: 'prayer', timeString: prayerTimes.maghrib },
+    { name: 'Isha', type: 'prayer', timeString: prayerTimes.ishaJamaat },
   ]
 
-  if (includeTaraweh) {
-    const tarawehTime = addMinutesToTime(prayerTimes.ishaJamaat, 20)
-    events.push({
-      name: 'Taraweh',
-      type: 'prayer',
-      timeString: tarawehTime,
-      time: toDate(tarawehTime),
-    })
+  if (includeTaraweh && prayerTimes.ishaJamaat) {
+    rows.push({ name: 'Taraweh', type: 'prayer', timeString: addMinutesToTime(prayerTimes.ishaJamaat, 20) })
   }
 
-  return events
+  // A missing time is left off the timeline; the others keep their places.
+  return rows.flatMap(({ timeString, ...row }) => timeString ? [{ ...row, timeString, time: toDate(timeString) }] : [])
 }
 
 interface PrayerTimelineProps {
@@ -83,7 +78,7 @@ interface PrayerTimelineProps {
 }
 
 const PrayerTimeline = memo(function PrayerTimeline({ connectionFailed }: PrayerTimelineProps) {
-  const { prayerTimes, isLoading, isRamadan } = usePrayerTimesContext()
+  const { prayerTimes, isLoading, isRamadan, isDayMissing } = usePrayerTimesContext()
   const { ramadanPreviewActive } = useDebugContext()
   const includeTaraweh = isRamadan || ramadanPreviewActive
 
@@ -128,6 +123,7 @@ const PrayerTimeline = memo(function PrayerTimeline({ connectionFailed }: Prayer
     if (!prayerTimes) return { events: [], range: null }
 
     const nextEvents = buildEvents(prayerTimes, includeTaraweh)
+    if (nextEvents.length === 0) return { events: [], range: null }
     const start = new Date(nextEvents[0].time.getTime() - PRE_EVENT_HOURS * 3_600_000)
     const end = new Date(nextEvents[nextEvents.length - 1].time.getTime() + POST_EVENT_HOURS * 3_600_000)
 
@@ -200,17 +196,25 @@ const PrayerTimeline = memo(function PrayerTimeline({ connectionFailed }: Prayer
     return Math.max(0, Math.min(100, ((now.getTime() - range.start.getTime()) / totalMs) * 100))
   }, [now, range])
 
-  // Connection-failed gate: show the error panel + amber light instead of the
-  // live timeline. Checked before loading so a press-7 outage surfaces instantly,
-  // even if prayerTimes happen to be cached from an earlier successful fetch.
+  if (isDayMissing || (!isLoading && prayerTimes && !range && !connectionFailed)) {
+    return (
+      <div role="status" className="flex h-full w-full flex-col items-center justify-center gap-3 text-center text-[var(--text-color)]">
+        <p className="text-5xl font-semibold">No prayer times for today</p>
+        <p className="text-3xl opacity-80">They will appear here once the timetable has been updated.</p>
+      </div>
+    )
+  }
+
+  // Error panel + amber light: a press-7 simulated outage, or no times to show because the
+  // connection failed. The page does not set this while there are times on screen.
   if (connectionFailed) {
     return (
       <div className="flex h-full w-full items-center justify-center overflow-hidden">
-        <div className="flex max-w-xs flex-col items-center gap-3 px-6 text-center">
+        <div className="flex max-w-4xl flex-col items-center gap-3 px-6 text-center">
           <IndicatorLight attempts={flashCount} />
-          <div className="rounded-xl border border-[var(--secondary-color)] bg-[var(--background-end)] p-4 shadow-lg">
-            <p className="text-sm font-semibold leading-tight text-[var(--accent-color)]">Prayer Times Unavailable</p>
-            <p className="mt-1 text-xs leading-relaxed text-[var(--text-color)] opacity-80">
+          <div className="rounded-xl border border-[var(--secondary-color)] bg-[var(--background-end)] px-12 py-8 shadow-lg">
+            <p className="text-5xl font-semibold leading-tight text-[var(--accent-color)]">Prayer Times Unavailable</p>
+            <p className="mt-3 text-3xl leading-relaxed text-[var(--text-color)] opacity-80">
               Unable to receive prayer times. Retrying automatically...
             </p>
           </div>

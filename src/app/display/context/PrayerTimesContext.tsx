@@ -4,7 +4,7 @@
 import { mosqueMinutes } from '@/lib/mosqueClock';
 
 import React, { createContext, useContext, ReactNode, useState, useEffect, useMemo, useRef } from 'react';
-import { RawPrayerTimes } from '@/app/FetchPrayerTimes';
+import type { PrayerTimes } from '@/lib/normalizePrayerTimes';
 import { usePrayerTimesFromFirebase, type InitialPrayerTimes } from '@/app/hooks/usePrayerTimesFromFirebase';
 import { SIMULATED_ERROR_MESSAGE, SIMULATED_ERROR_CLEAR_MS, SIMULATED_ERROR_INTERVAL_MS } from './constants';
 import {
@@ -24,7 +24,10 @@ import type { PublicTimetable } from '@/lib/server/activeTimetable';
 const FORCE_EID_AL_FITR_PREVIEW = false;
 
 interface PrayerTimesContextValue {
-  prayerTimes: RawPrayerTimes | null;
+  // Today's times. A field is null when that time is missing: skip it, never guess it.
+  prayerTimes: PrayerTimes | null;
+  // Today has no times in the database at all (as opposed to failing to reach it).
+  isDayMissing: boolean;
   // London date (DD/MM/YYYY) the prayer times are for, or null while there are none.
   timesDate: string | null;
   // Winter/summer Jumu'ah times from the admin settings (defaults until loaded).
@@ -53,9 +56,8 @@ interface PrayerTimesContextValue {
   isEid: boolean;
   // Whether we're simulating a connection error (debug/testing)
   isSimulatingConnectionError: boolean;
-  // True whenever the prayer-times connection is in a failed state — either an
-  // active simulated outage, one or more real polling failures, or any surfaced
-  // error. Drives page-level gating of the PrayerTimeline's error UI.
+  // True when the PrayerTimeline should show its error panel: a simulated outage, or a
+  // failure with no times to show. A failed refresh never hides times already loaded.
   isConnectionFailed: boolean;
   // Safe trigger to simulate a connection outage (debug/testing).
   simulateConnectionError: () => void;
@@ -78,7 +80,7 @@ export function PrayerTimesProvider({
   /** Today's times rendered on the server, so the page has them before JavaScript runs. */
   initialTimes?: InitialPrayerTimes | null;
 }) {
-  const { times, timesDate, error, isLoading, attempts } = usePrayerTimesFromFirebase(initialTimes);
+  const { times, timesDate, isDayMissing, error, isLoading, attempts } = usePrayerTimesFromFirebase(initialTimes);
 
   // --- Connection-error simulation (debug/testing) ---
   // Simulate a connection outage so the UI can demonstrate the persistent error
@@ -115,12 +117,9 @@ export function PrayerTimesProvider({
   const effectiveLoading = isSimulatingConnectionError ? false : isLoading;
   const effectiveAttempts = isSimulatingConnectionError ? simulatedAttempts : attempts;
 
-  // Connection "failed" gate used for page-level gating of the PrayerTimeline's
-  // error UI. Covers a simulated outage, one or more real polling failures
-  // (attempts > 0), and any surfaced error (e.g. the press-7 no-data
-  // short-circuit). Stays false during initial loading so we show "Loading..."
-  // rather than an error box before the first fetch settles.
-  const isConnectionFailed = isSimulatingConnectionError || attempts > 0 || error !== null;
+  // Stays false during initial loading so we show "Loading..." rather than an
+  // error before the first fetch settles.
+  const isConnectionFailed = isSimulatingConnectionError || (!times && (attempts > 0 || error !== null));
 
   // Track current time (updates every minute for efficiency)
   const [currentMinutes, setCurrentMinutes] = useState(() => {
@@ -201,6 +200,7 @@ export function PrayerTimesProvider({
   const value: PrayerTimesContextValue = {
     prayerTimes: times,
     timesDate,
+    isDayMissing: isDayMissing && !isSimulatingConnectionError,
     jumuahTimes,
     timetable,
     isLoading: effectiveLoading,

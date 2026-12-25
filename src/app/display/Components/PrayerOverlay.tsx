@@ -89,13 +89,14 @@ const PrayerOverlay = memo(function PrayerOverlay() {
   const prayerTimes = useMemo<PrayerTime[] | null>(() => {
     if (!rawTimes) return null
 
+    // A prayer with no jama'at time is skipped.
     return [
-      { name: 'Fajr',    date: toDate(rawTimes.fajrJamaat) },
-      { name: 'Dhuhr',   date: toDate(rawTimes.dhuhrJamaat) },
-      { name: 'Asr',     date: toDate(rawTimes.asrJamaat) },
-      { name: 'Maghrib', date: toDate(rawTimes.maghrib)   },
-      { name: 'Isha',    date: toDate(rawTimes.ishaJamaat) },
-    ].sort((a, b) => a.date.getTime() - b.date.getTime())
+      { name: 'Fajr',    time: rawTimes.fajrJamaat },
+      { name: 'Dhuhr',   time: rawTimes.dhuhrJamaat },
+      { name: 'Asr',     time: rawTimes.asrJamaat },
+      { name: 'Maghrib', time: rawTimes.maghrib },
+      { name: 'Isha',    time: rawTimes.ishaJamaat },
+    ].flatMap(({ name, time }) => time ? [{ name, date: toDate(time) }] : []).sort((a, b) => a.date.getTime() - b.date.getTime())
   }, [rawTimes])
 
   // Memoize next prayer and phase
