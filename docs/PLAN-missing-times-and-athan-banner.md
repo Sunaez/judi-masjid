@@ -49,7 +49,7 @@ before noon and adding 12 hours puts it between Maghrib and the jama'at, use the
 athan countdown could announce Isha at 7:15 in the morning.
 
 **Jama'at before start:** as on 15 March 2026, when Asr start was entered as 16:55 with jama'at at 16:30. We can't tell
-which is wrong, so both are shown as entered, the athan is skipped, and admin gets a warning.
+which is wrong, so both are shown as entered, the athan is skipped, and the editor marks them.
 
 ### Code
 
@@ -82,8 +82,6 @@ which is wrong, so both are shown as entered, the athan is skipped, and admin ge
    each with a way home, and a retry on the error pages. If the display itself fails completely, it checks the
    connection every 30 seconds and restarts by itself.
 3. **Prevent it at the source, in admin:**
-   - a dashboard warning such as "January 2027 has no prayer times" or "31 July: Asr jama'at is missing",
-     covering the next 14 days;
    - the editor highlights blank, invalid and out-of-order cells, and asks before saving them;
    - the Google Sheets sync reports which dates have problems. Today it counts any row with a valid date as a
      success, even with blank times.
@@ -147,7 +145,7 @@ and size. The timeline, messages and everything else stay visible.
 | 0 | Upload January 2027 | Deadline is 31 December; no code |
 | 1 | Keep good times on screen; skip missing times on display and website | Removes the full-screen failures |
 | 2 | Athan countdown | Uses the cleaned times and Isha correction |
-| 3 | Admin warnings, editor checks, sync report | Stops gaps being created |
+| 3 | Editor checks, sync report (no dashboard warning, by the masjid's choice) | Stops gaps being created |
 | 4 | Website error pages | Independent and small |
 
 ## Tests

@@ -1,7 +1,6 @@
 // Admin-side checks on the timetable. The public pages skip a bad time quietly
 // (normalizePrayerTimes); these tell the admin which times those are, and why.
 import type { RawPrayerTimes } from '@/app/FetchPrayerTimes'
-import { formatGregorianDateForKey } from '@/lib/islamicDate'
 import { mosqueDateKey } from '@/lib/mosqueClock'
 import { normalizePrayerTimes, PRAYER_TIME_KEYS } from '@/lib/normalizePrayerTimes'
 import { timeToMinutes } from '@/lib/prayerTimeUtils'
@@ -65,31 +64,4 @@ export function findTimeProblems(record: StoredTimes): TimeProblem[] {
 /** The date keys from today, on the masjid's calendar. */
 export function upcomingDateKeys(now: Date = new Date(), days = CHECK_DAYS_AHEAD): string[] {
   return Array.from({ length: days }, (_, offset) => mosqueDateKey(now, offset))
-}
-
-const monthOf = (key: string) => key.slice(3)
-const monthName = (key: string) => formatGregorianDateForKey(key).split(' ').slice(-2).join(' ')
-
-/** Plain sentences for everything wrong in `dates`, in date order. Runs of missing days become one line. */
-export function describeUpcomingProblems(dates: string[], records: (StoredTimes & { date: string })[]): string[] {
-  const byDate = new Map(records.filter(hasAnyTime).map(record => [record.date, record]))
-  const monthsWithTimes = new Set([...byDate.keys()].map(monthOf))
-  const lines: string[] = []
-  for (let i = 0; i < dates.length; i++) {
-    const record = byDate.get(dates[i])
-    if (record) {
-      const problems = findTimeProblems(record)
-      if (problems.length) lines.push(`${formatGregorianDateForKey(dates[i])}: ${problems.map(problem => problem.message).join('; ')}`)
-      continue
-    }
-    const month = monthOf(dates[i])
-    let end = i
-    while (end + 1 < dates.length && monthOf(dates[end + 1]) === month && !byDate.has(dates[end + 1])) end++
-    const from = formatGregorianDateForKey(dates[i])
-    lines.push(!monthsWithTimes.has(month)
-      ? `${monthName(dates[i])} has no prayer times`
-      : end > i ? `${from} to ${formatGregorianDateForKey(dates[end])}: no prayer times` : `${from}: no prayer times`)
-    i = end
-  }
-  return lines
 }

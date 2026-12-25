@@ -1,4 +1,4 @@
-import { describeUpcomingProblems, findTimeProblems, isRealDateKey, upcomingDateKeys } from '../prayerTimeChecks'
+import { findTimeProblems, isRealDateKey, upcomingDateKeys } from '../prayerTimeChecks'
 
 const good = {
   fajrStart: '6:30', fajrJamaat: '7:00', sunrise: '8:19', dhuhrStart: '12:11', dhuhrJamaat: '12:45',
@@ -27,16 +27,8 @@ it('checks real calendar dates', () => {
   expect(isRealDateKey('1/1/2027')).toBe(false)
 })
 
-it('describes the next 14 days across the new year', () => {
+it('lists the next 14 days across the new year', () => {
   const dates = upcomingDateKeys(new Date('2026-12-25T12:00:00Z'))
   expect(dates).toHaveLength(14)
   expect(dates.at(-1)).toBe('07/01/2027')
-  const day = (date: string, changes = {}) => ({ date, ...good, ...changes })
-  const december = [25, 26, 27, 31].map(d => day(`${d}/12/2026`, d === 26 ? { asrJamaat: '' } : {}))
-  expect(describeUpcomingProblems(dates, december)).toEqual([
-    "Saturday 26 December 2026: Asr jama'at is missing",
-    'Monday 28 December 2026 to Wednesday 30 December 2026: no prayer times',
-    'January 2027 has no prayer times',
-  ])
-  expect(describeUpcomingProblems(dates, dates.map(date => day(date)))).toEqual([])
 })
