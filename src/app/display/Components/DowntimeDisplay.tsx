@@ -15,30 +15,30 @@ import IslamicBackdrop from './IslamicBackdrop';
 import { useWeather } from '@/app/hooks/useWeather';
 import { withTimeout } from '@/lib/withTimeout';
 import { readTimetable, cacheTimetable } from '@/lib/timetableCache';
+import { getJamaatRows, timeToMinutes, type JamaatRow } from '@/lib/prayerTimeUtils';
+import { getJumuahTime, isFriday } from '@/lib/jumuah';
+import { useJumuahTimes } from '@/app/hooks/useJumuahTimes';
 import { mosqueParts, mosqueTimeOnDate, MOSQUE_TIME_ZONE } from '@/lib/mosqueClock';
 
 const TIMETABLE_REFRESH_MS = 5 * 60_000;
 const TIMETABLE_TIMEOUT_MS = 20_000;
 
-// Prayer display order for the table
-const PRAYER_ORDER = [
-  { key: 'fajrJamaat', label: 'Fajr' },
-  { key: 'dhuhrJamaat', label: 'Dhuhr' },
-  { key: 'asrJamaat', label: 'Asr' },
-  { key: 'maghrib', label: 'Maghrib' },
-  { key: 'ishaJamaat', label: 'Isha' },
-] as const;
+/** One time for the whole row: no jama'at time, or the jama'at is at the start (always so for Maghrib). */
+function hasSingleTime({ startTime, jamaatTime }: JamaatRow): boolean {
+  return !jamaatTime || (startTime !== null && timeToMinutes(startTime) === timeToMinutes(jamaatTime));
+}
 
 /**
  * Simplified display for off-peak hours.
  * Two-column layout:
  * - Left: Date, time, and weather
- * - Right: Prayer times for the upcoming day
+ * - Right: Start and jama'at times for the upcoming day
  */
 export default function DowntimeDisplay() {
   const { prayerTimes, isRamadan } = usePrayerTimesContext();
   const [now, setNow] = useState(() => new Date());
   const { weather } = useWeather();
+  const jumuahTimes = useJumuahTimes();
   const [timetable, setTimetable] = useState<{
     date: string; times: PrayerTimes | null; failed: false | 'missing' | 'error';
   } | null>(null);
@@ -48,7 +48,7 @@ export default function DowntimeDisplay() {
   const leftColRef = useRef<HTMLDivElement>(null);
   const rightColRef = useRef<HTMLDivElement>(null);
 
-  // Update clock every second
+  // Check every second, so the minute changes on time
   useEffect(() => {
     const interval = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(interval);
@@ -65,6 +65,13 @@ export default function DowntimeDisplay() {
   const displayPrayerTimes = (isAfterMidnight ? prayerTimes : null) ??
     (timetable?.date === prayerTimesDateString ? timetable.times : null) ?? readTimetable(prayerTimesDateString);
   const prayerTimesDate = mosqueTimeOnDate(12, 0, now, isAfterMidnight ? 0 : 1);
+
+  // The night before Friday (Thursday evening until Fajr), Jumu'ah takes Dhuhr's place.
+  const rows = displayPrayerTimes && getJamaatRows(displayPrayerTimes, false).map(row =>
+    row.name === 'Dhuhr' && isFriday(prayerTimesDate)
+      ? { ...row, name: "Jumu'ah", jamaatTime: getJumuahTime(prayerTimesDate, jumuahTimes) }
+      : row
+  );
 
   const prayerTimesDateLabel = prayerTimesDate.toLocaleDateString('en-GB', { timeZone: MOSQUE_TIME_ZONE,
     weekday: 'long',
@@ -162,7 +169,6 @@ export default function DowntimeDisplay() {
     hour: '2-digit',
     minute: '2-digit',
   });
-  const seconds = now.toLocaleTimeString('en-GB', { timeZone: MOSQUE_TIME_ZONE, second: '2-digit' }).slice(-2);
 
   // Format dates
   const gregorianDate = now.toLocaleDateString(undefined, { timeZone: MOSQUE_TIME_ZONE,
@@ -205,20 +211,12 @@ export default function DowntimeDisplay() {
         <div ref={leftColRef} className="flex flex-col justify-center space-y-8">
           {/* Main time display - extra large */}
           <div className="text-center">
-            <div className="flex items-baseline justify-center">
-              <span
-                className="font-extrabold"
-                style={{ fontSize: '14rem', lineHeight: 1, letterSpacing: '-0.02em' }}
-              >
-                {time}
-              </span>
-              <span
-                className="font-light opacity-50 ml-4"
-                style={{ fontSize: '4rem' }}
-              >
-                :{seconds}
-              </span>
-            </div>
+            <span
+              className="font-extrabold"
+              style={{ fontSize: '14rem', lineHeight: 1, letterSpacing: '-0.02em' }}
+            >
+              {time}
+            </span>
           </div>
 
           {/* Date display - larger */}
@@ -265,23 +263,31 @@ export default function DowntimeDisplay() {
             </div>
           )}
 
-          {/* Prayer times grid - vertical layout for larger display */}
-          {displayPrayerTimes ? (
-            <div className="flex flex-col gap-5">
-              {PRAYER_ORDER.map(({ key, label }) => (
-                <div
-                  key={key}
-                  className="downtime-prayer-row flex items-center justify-between py-6 px-10 rounded-2xl"
-                >
-                  <span className="text-4xl font-semibold uppercase tracking-wide opacity-90">
-                    {label}
-                  </span>
-                  <span className="text-5xl font-bold">
-                    {displayPrayerTimes[key] ?? '—'}
-                  </span>
-                </div>
-              ))}
-            </div>
+          {rows ? (
+            <table className="downtime-prayer-table">
+              <thead>
+                <tr>
+                  <th scope="col">Prayer</th>
+                  <th scope="col">Starts</th>
+                  <th scope="col">Jama&apos;at</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(row => (
+                  <tr key={row.name}>
+                    <th scope="row">{row.name}</th>
+                    {hasSingleTime(row) ? (
+                      <td colSpan={2}>{row.startTime ?? '—'}</td>
+                    ) : (
+                      <>
+                        <td>{row.startTime ?? '—'}</td>
+                        <td>{row.jamaatTime}</td>
+                      </>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           ) : (
             <div className="text-center text-3xl opacity-70" role="status">
               {timetable?.date !== prayerTimesDateString || !timetable.failed

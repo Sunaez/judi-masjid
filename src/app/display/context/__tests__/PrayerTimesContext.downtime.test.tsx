@@ -57,9 +57,8 @@ describe('PrayerTimesContext - Downtime Logic', () => {
   }
 
   /**
-   * Downtime period: 1 hour after Isha (22:00) to 1 hour before Fajr (04:30)
-   * Given: Isha at 21:00, Fajr at 05:30
-   * Downtime: 22:00 to 04:30
+   * Given: Isha jama'at at 21:00, Fajr athan at 05:00
+   * Off-peak: 15 minutes after Isha (21:15) to 10 minutes before Fajr athan (04:50)
    */
 
   describe('downtime calculation', () => {
@@ -87,8 +86,8 @@ describe('PrayerTimesContext - Downtime Logic', () => {
       expect(screen.getByTestId('is-downtime').textContent).toBe('false');
     });
 
-    it('should NOT be in downtime right after Isha (21:30)', () => {
-      setMockTime(21, 30); // 9:30 PM - only 30 min after Isha, need 1 hour
+    it('should NOT be in downtime right after Isha (21:14)', () => {
+      setMockTime(21, 14);
 
       render(
         <PrayerTimesProvider>
@@ -99,8 +98,8 @@ describe('PrayerTimesContext - Downtime Logic', () => {
       expect(screen.getByTestId('is-downtime').textContent).toBe('false');
     });
 
-    it('should BE in downtime 1 hour after Isha (22:00)', () => {
-      setMockTime(22, 0); // 10:00 PM - exactly 1 hour after Isha
+    it('should BE in downtime 15 minutes after Isha (21:15)', () => {
+      setMockTime(21, 15);
 
       render(
         <PrayerTimesProvider>
@@ -135,8 +134,8 @@ describe('PrayerTimesContext - Downtime Logic', () => {
       expect(screen.getByTestId('is-downtime').textContent).toBe('true');
     });
 
-    it('should BE in downtime just before 1hr before Fajr (04:29)', () => {
-      setMockTime(4, 29); // 4:29 AM - just before the cutoff (04:30)
+    it('should BE in downtime just over 10 minutes before Fajr athan (04:49)', () => {
+      setMockTime(4, 49);
 
       render(
         <PrayerTimesProvider>
@@ -144,12 +143,11 @@ describe('PrayerTimesContext - Downtime Logic', () => {
         </PrayerTimesProvider>
       );
 
-      // 04:29 = 269 minutes, downtimeEnd = 270, so 269 < 270 is true = still in downtime
       expect(screen.getByTestId('is-downtime').textContent).toBe('true');
     });
 
-    it('should NOT be in downtime exactly 1 hour before Fajr (04:30)', () => {
-      setMockTime(4, 30); // 4:30 AM - exactly 1 hour before Fajr (05:30)
+    it('should NOT be in downtime exactly 10 minutes before Fajr athan (04:50)', () => {
+      setMockTime(4, 50);
 
       render(
         <PrayerTimesProvider>
@@ -209,37 +207,5 @@ describe('PrayerTimesContext - Downtime Logic', () => {
 
       expect(screen.getByTestId('current-minutes').textContent).toBe('1439');
     });
-  });
-});
-
-describe('PrayerTimesContext - Edge Cases', () => {
-  it('downtime should be false when prayer times are null', () => {
-    // This tests the logic directly without React hooks
-    // The useMemo in the context checks: if (!times) return false;
-    const times = null;
-    const currentMinutes = 1380; // 23:00 - would be downtime if times existed
-
-    // Simulating the context logic
-    const isDowntime = times === null ? false : true; // Simplified, actual logic is more complex
-    expect(isDowntime).toBe(false);
-  });
-
-  it('downtime calculation handles edge case at boundary', () => {
-    // Test the boundary calculation logic directly
-    const ishaMinutes = 21 * 60; // 21:00 = 1260
-    const fajrMinutes = 5 * 60 + 30; // 05:30 = 330
-
-    const downtimeStart = ishaMinutes + 60; // 22:00 = 1320
-    const downtimeEnd = fajrMinutes - 60;   // 04:30 = 270
-
-    // At exactly downtimeEnd (270), should NOT be in downtime (using < not <=)
-    const currentMinutes = 270;
-    const isDowntime = currentMinutes >= downtimeStart || currentMinutes < downtimeEnd;
-    expect(isDowntime).toBe(false);
-
-    // One minute before (269), should BE in downtime
-    const beforeEnd = 269;
-    const isDowntimeBefore = beforeEnd >= downtimeStart || beforeEnd < downtimeEnd;
-    expect(isDowntimeBefore).toBe(true);
   });
 });

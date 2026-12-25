@@ -50,6 +50,8 @@ jest.mock('../../context/PrayerTimesContext', () => ({
   }),
 }));
 
+jest.mock('@/app/hooks/useJumuahTimes', () => ({ useJumuahTimes: () => ({ winter: '12:45', summer: '13:30' }) }));
+
 // Import after mocking
 import DowntimeDisplay from '../DowntimeDisplay';
 import { getPrayerTimesByDate } from '@/lib/firebase/prayerTimes';
@@ -92,6 +94,11 @@ describe('DowntimeDisplay', () => {
     render(<DowntimeDisplay />);
     // The time should be displayed (23:30)
     expect(screen.getByText('23:30')).toBeInTheDocument();
+  });
+
+  it('should not display seconds', () => {
+    const { container } = render(<DowntimeDisplay />);
+    expect(container).not.toHaveTextContent(':45');
   });
 
   it('should display the date', () => {
@@ -188,5 +195,51 @@ describe('DowntimeDisplay - Time Updates', () => {
       jest.advanceTimersByTime(60_000);
     });
     expect(screen.getByText('23:31')).toBeInTheDocument();
+  });
+});
+
+describe('DowntimeDisplay - Start and jama\'at times', () => {
+  beforeEach(() => { jest.useFakeTimers(); });
+  afterEach(() => { jest.useRealTimers(); });
+
+  /** Each row as [name, ...cells]; a merged cell is written "time (merged)". */
+  async function rowsAt(now: string, times: Partial<Record<keyof typeof mockPrayerTimes, string | null>> = {}) {
+    jest.setSystemTime(new Date(now));
+    localStorage.clear();
+    mockGetPrayerTimesByDate.mockResolvedValue({ ...mockPrayerTimes, ...times } as never);
+    await act(async () => { render(<DowntimeDisplay />); });
+    return [...document.querySelectorAll('tbody tr')].map(row => [...row.children].map(cell =>
+      cell.textContent + (cell.getAttribute('colspan') === '2' ? ' (merged)' : '')));
+  }
+
+  it('shows both times, with Maghrib merged', async () => {
+    expect(await rowsAt('2024-01-15T23:00:00Z')).toEqual([
+      ['Fajr', '05:00', '05:30'],
+      ['Dhuhr', '12:00', '13:00'],
+      ['Asr', '15:00', '16:00'],
+      ['Maghrib', '18:30 (merged)'],
+      ['Isha', '20:00', '21:00'],
+    ]);
+  });
+
+  it('merges a prayer with no jama\'at, or with jama\'at at the start', async () => {
+    const rows = await rowsAt('2024-01-15T23:00:00Z', { asrJamaat: null, fajrStart: '5:30', ishaStart: null, ishaJamaat: null });
+    expect(rows[0]).toEqual(['Fajr', '5:30 (merged)']);
+    expect(rows[2]).toEqual(['Asr', '15:00 (merged)']);
+    expect(rows[4]).toEqual(['Isha', '— (merged)']);
+  });
+
+  it('keeps the jama\'at when only the start is missing', async () => {
+    expect((await rowsAt('2024-01-15T23:00:00Z', { asrStart: null }))[2]).toEqual(['Asr', '—', '16:00']);
+  });
+
+  it.each([
+    ['Wednesday night', '2024-01-17T23:00:00Z', ['Dhuhr', '12:00', '13:00']],
+    ['Thursday night', '2024-01-18T23:00:00Z', ["Jumu'ah", '12:00', '12:45']],
+    ['Thursday night in summer', '2024-07-18T22:00:00Z', ["Jumu'ah", '12:00', '13:30']],
+    ['Thursday night after midnight', '2024-01-19T03:00:00Z', ["Jumu'ah", '12:00', '12:45']],
+    ['Friday night', '2024-01-19T23:00:00Z', ['Dhuhr', '12:00', '13:00']],
+  ])('%s', async (_night, now, row) => {
+    expect((await rowsAt(now))[1]).toEqual(row);
   });
 });

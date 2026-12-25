@@ -38,7 +38,7 @@ interface PrayerTimesContextValue {
   error: string | null;
   attempts: number;
   currentMinutes: number;
-  // Whether we're in downtime (X hrs after Isha to 1hr before Fajr)
+  // Whether we're in off-peak mode (see isInDowntimeWindow)
   isDowntime: boolean;
   // Whether today is in Ramadan
   isRamadan: boolean;
