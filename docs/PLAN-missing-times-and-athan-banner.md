@@ -7,7 +7,8 @@ Status: **planned, nothing built yet.** Based on the code at `d5bc19a` and a rea
 
 `prayerTimes/2027/01` and `/02` are empty; the last day stored is **31 December 2026**. At midnight on
 1 January the display will replace the whole screen with "Prayer Times Unavailable", and the website will
-show "Failed to load prayer times". Uploading January fixes this without any code.
+show "Failed to load prayer times". Uploading January fixes this without any code. Once phase 1 is built, a missing month no longer blanks the display, but there would
+still be no prayer times to show.
 
 ## What happens today
 
@@ -27,65 +28,50 @@ Causes:
 
 ## Part 1: missing prayer times
 
-### How good is yesterday's time?
+### Rule
 
-Compared with the previous day across the stored data (clock-change days excluded):
+**If a time is missing or invalid, skip it. Everything else loads and works as normal.** This is automatic, with no
+admin switch. Times are never filled in from another day.
 
-| Field | Days more than 3 min out | Worst genuine case |
+| Missing | What is skipped | What still works |
 | --- | --- | --- |
-| Start times, sunrise, Maghrib | Almost none, apart from typos and a few timetable steps | usually 1–3 min |
-| Fajr jama'at | 28 of 391 | 60 min (27 Oct 2026) |
-| Asr jama'at | 18 of 391 | 45 min (19 Feb 2026) |
-| Dhuhr jama'at, Friday/Saturday | Every week last winter | 45 min (Friday 13:30, other days 12:45) |
+| Start time | That prayer's athan countdown and message | Its jama'at time and countdown |
+| Jama'at time | That prayer's jama'at countdown, full-screen overlay and post-prayer table | Its start time and athan (Isha athan is skipped too, as its gap can't be checked) |
+| Both, or Maghrib | That prayer completely | Every other prayer |
+| Sunrise | Sunrise on the timeline | Every prayer |
+| The whole day | All prayers: the prayer areas say "No prayer times for today" | Clock, messages, weather, slideshow |
 
-So yesterday's time is a good stand-in for start times, and usually but not always right for jama'at times.
-It must always be labelled, and skipped where we know it would be wrong.
-
-### Rule, applied to each field separately
-
-This is fully automatic, with no admin switch, so the other prayers keep working whatever is wrong.
-
-1. **Today's value**, if it is a valid time.
-2. **Yesterday's value**, labelled "Yesterday's time".
-3. **Skip that prayer time** and show "—". Everything else keeps working.
-
-Step 2 is not used, and we go straight to step 3, when:
-
-- **the clocks changed overnight** (last Sunday of March and October): it would be an hour out;
-- **it is Ramadan and the field is Fajr start or Maghrib**: people start and end the fast on these. When days
-  are lengthening, as in Ramadan 2027, yesterday's Maghrib is early and yesterday's Fajr start is late;
-- **the result would be out of order**, such as a jama'at before today's start time.
-
-**Dhuhr jama'at** follows the day: on Friday use the Jumu'ah setting, on Saturday use Thursday's value.
-
-**Whole day missing:** apply the same rule to every field, looking back at most **3 days**. The note then names
-the day ("Times from Thursday 31 December"). After 3 days, show the error in the prayer areas only; the clock,
-messages and slideshow carry on.
+The main countdown moves on to the next prayer that has a time.
 
 **Mistyped Isha:** in October 2026 Isha start was entered as `7:15` instead of `19:15` all month. If Isha start is
-before noon and adding 12 hours puts it between Maghrib and the jama'at, use the corrected value. The athan
-countdown needs this too, or it could announce Isha at 7:15 in the morning.
+before noon and adding 12 hours puts it between Maghrib and the jama'at, use the corrected value. Otherwise the
+athan countdown could announce Isha at 7:15 in the morning.
+
+**Jama'at before start:** as on 15 March 2026, when Asr start was entered as 16:55 with jama'at at 16:30. We can't tell
+which is wrong, so both are shown as entered, the athan is skipped, and admin gets a warning.
 
 ### Code
 
-- New `src/lib/resolvePrayerTimes.ts`: a pure function taking today's record, earlier records, the date and the
-  Jumu'ah settings. For each field it returns the time or `null`, and its source: `today`, `carried` (with its
-  date), `corrected` or `missing`.
+- New `src/lib/normalizePrayerTimes.ts`: a pure function that takes the stored record and returns each field as a
+  valid time or `null`, with the Isha correction applied.
 - `usePrayerTimesFromFirebase` (browser) and `lib/server/prayerTimes.ts` (website pre-render) both use it, so
-  they always agree. Earlier days are read only when something is missing.
-- `timetableCache` must store partial days and which date each value belongs to, under a new cache key.
-  This keeps the existing rule that **yesterday's times are never relabelled as today's**.
+  they always agree.
+- `timetableCache` accepts days with some times missing. The existing rule stays: **yesterday's times are never
+  shown as today's**.
 - Fields become `string | null`, so TypeScript flags every place that assumes a time exists. Known places:
   `prayerTimeUtils`, both `PrayerTimeline`s, both prayer tables, `PrayerOverlay`, `PostPrayerTableOverlay`,
   `DowntimeDisplay`, `Rotator` and `Conditions`, `ThemeProvider`, and the fetch blackout windows.
 
 ### What people see
 
-- **Display timeline and tables:** a carried time gets a small "Yesterday's time" under it. A skipped prayer
-  shows "—" in tables and is left off the timeline and the countdown.
-- **Full-screen jama'at overlay:** runs on a carried jama'at time, and not for a skipped one.
-- **Day/night theme and off-peak mode:** may use the previous value silently, since no time is shown.
-- **Website:** the same note in the table, plus one line pointing to the monthly timetable download.
+- **Tables (display and website):** "—" for the missing time. The website adds a line pointing to the monthly
+  timetable download.
+- **Timeline:** a prayer with no jama'at time is left off.
+- **After a fix in admin:** the missing time appears at the next refresh, normally within 5 minutes.
+- **Day/night theme:** if sunrise or Maghrib is missing, keep switching at the last known times. No time is shown,
+  so nobody can be misled.
+- **Off-peak mode:** if Isha or Fajr jama'at is missing, use that prayer's start time; if that is missing too, stay on
+  the normal screen.
 
 ## Part 2: error handling elsewhere
 
@@ -133,8 +119,8 @@ and size. The timeline, messages and everything else stay visible.
 - On Fridays the Dhuhr message gives the Jumu'ah time.
 - It uses the accent colour, so the change is noticeable from across the hall.
 - Based on the clock, so a reload part-way through carries on from the right point.
-- **Only for today's real times.** A time carried over from yesterday can be a few minutes out, so it does not
-  announce the athan. The jama'at countdown still runs (decision 1 below).
+- **Skipped when that prayer's start time is missing.** Other athans are not affected.
+- If only the jama'at time is missing, the message appears without the "Jama'at at" line.
 - Not shown over the slideshow, which already covers the jama'at overlay as well.
 - Text only, no sound.
 
@@ -157,30 +143,25 @@ and size. The timeline, messages and everything else stay visible.
 | Phase | Contents | Why here |
 | --- | --- | --- |
 | 0 | Upload January 2027 | Deadline is 31 December; no code |
-| 1 | Keep good times on screen; resolver, cache and labels on display and website | Removes the full-screen failures |
-| 2 | Athan countdown | Uses the resolver's sources and Isha correction |
+| 1 | Keep good times on screen; skip missing times on display and website | Removes the full-screen failures |
+| 2 | Athan countdown | Uses the cleaned times and Isha correction |
 | 3 | Admin warnings, editor checks, sync report | Stops gaps being created |
 | 4 | Website error pages | Independent and small |
 
 ## Tests
 
-- **Resolver:** each field blank; whole day missing for 1, 3 and 4 days; both clock changes; Friday and Saturday
-  Dhuhr; Ramadan Fajr and Maghrib; and the real cases of 31 July, 15 March and 2 October 2026.
+- **Cleaning times:** each field blank or invalid; the whole day missing; and the real cases of 31 July, 15 March and
+  2 October 2026.
 - **Screens:** one blank field leaves the other prayers, countdown and overlays working; a failed refresh keeps
   the times visible.
 - **Athan countdown:** 61, 60 and 1 seconds before; athan time; 119 and 120 seconds after; Isha gaps of 0, 2, 3 and
-  5 minutes; Maghrib never; Fajr during off-peak; Friday wording; carried times; reload part-way through.
-- **Browser check** at 1920 × 1080 in both themes, for the athan countdown and the "Yesterday's time" label.
+  5 minutes; Maghrib never; Fajr during off-peak; Friday wording; missing start or jama'at; reload part-way through.
+- **Browser check** at 1920 × 1080 in both themes, for the athan countdown and a day with a missing time.
 
 ## Decisions
 
 Confirmed by the masjid:
 
 - The athan is called at the start times in the table.
-- Skipping a missing prayer time is automatic, with no admin switch.
+- A missing time is skipped automatically, for prayers and athans alike. It is never filled in from another day.
 - The athan message covers the countdown strip: one minute of countdown, then 2 minutes at the athan.
-
-Still open:
-
-1. **If a start time is missing and yesterday's is used, should the athan countdown still run?** The plan says no,
-   because it could announce the athan 1 to 3 minutes early or late.
