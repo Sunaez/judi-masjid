@@ -1,4 +1,4 @@
-# Plan: missing prayer times, error handling, and the athan banner
+# Plan: missing prayer times, error handling, and the athan countdown
 
 Status: **planned, nothing built yet.** Based on the code at `d5bc19a` and a read of the live
 `prayerTimes` collection on 25 December 2026 (396 days, 1 Dec 2025 to 31 Dec 2026).
@@ -43,6 +43,8 @@ It must always be labelled, and skipped where we know it would be wrong.
 
 ### Rule, applied to each field separately
 
+This is fully automatic, with no admin switch, so the other prayers keep working whatever is wrong.
+
 1. **Today's value**, if it is a valid time.
 2. **Yesterday's value**, labelled "Yesterday's time".
 3. **Skip that prayer time** and show "—". Everything else keeps working.
@@ -62,7 +64,7 @@ messages and slideshow carry on.
 
 **Mistyped Isha:** in October 2026 Isha start was entered as `7:15` instead of `19:15` all month. If Isha start is
 before noon and adding 12 hours puts it between Maghrib and the jama'at, use the corrected value. The athan
-banner needs this too, or it could announce Isha at 7:15 in the morning.
+countdown needs this too, or it could announce Isha at 7:15 in the morning.
 
 ### Code
 
@@ -98,40 +100,57 @@ banner needs this too, or it could announce Isha at 7:15 in the morning.
    - the Google Sheets sync reports which dates have problems. Today it counts any row with a valid date as a
      success, even with blank times.
 
-## Part 3: athan banner on the display
+## Part 3: athan countdown on the display
+
+The athan is called at the start times in the table (confirmed by the masjid).
 
 ### Which prayers
 
-| Prayer | Banner | Why |
+| Prayer | Shown | Why |
 | --- | --- | --- |
 | Fajr, Dhuhr, Asr | Always | Start is always before jama'at (13 min or more in the data, once the 15 March Asr typo is set aside) |
 | Maghrib | Never | Prayed at the athan |
-| Isha | Only when jama'at is **4 minutes or more** after the start | See below |
+| Isha | Only when jama'at is **3 minutes or more** after the start | See below |
 
 Isha in the data: start and jama'at are **the same from January to October 2026** (October once the typo is
 corrected), and **different in December 2025, November and December 2026** (5 to 36 minutes). So the
-check must run daily; it can't be a fixed setting.
+check runs daily; it can't be a fixed setting. Three minutes leaves room for the 2-minute athan message and
+then the existing one-minute jama'at countdown.
 
 ### Behaviour
 
-- Shows for **3 minutes** from the start time, across the top of the message area. The timeline and countdown
-  stay visible.
-- Wording: **"Asr athan: it is now time for Asr"**, with "Jama'at at 14:30". On Fridays the Dhuhr
-  banner gives the Jumu'ah time.
-- Ends early if the one-minute jama'at countdown begins. The 4-minute Isha rule means this never cuts it short.
-- Based on the clock, so a reload part-way through shows it for the remaining time.
-- **Only for today's real times.** It does not announce the athan from a carried time.
+An overlay covers **only the "Time until ..." countdown strip** at the bottom of the screen, at the same position
+and size. The timeline, messages and everything else stay visible.
+
+| When | What the strip shows |
+| --- | --- |
+| Normally | "Time until Asr" and the timer to jama'at, as now |
+| Last minute before the athan | **"Time until Asr athan"** and the timer, `00:00:59` down to zero |
+| Athan time, for 2 minutes | **"It is now time for Asr athan"** and "Jama'at at 14:30" |
+| After that | Back to the normal jama'at countdown |
+
+- The timer is the existing sliding one: each second the new digit slides in and the old one slides away.
+- On Fridays the Dhuhr message gives the Jumu'ah time.
+- It uses the accent colour, so the change is noticeable from across the hall.
+- Based on the clock, so a reload part-way through carries on from the right point.
+- **Only for today's real times.** A time carried over from yesterday can be a few minutes out, so it does not
+  announce the athan. The jama'at countdown still runs (decision 1 below).
+- Not shown over the slideshow, which already covers the jama'at overlay as well.
 - Text only, no sound.
 
 ### Code
 
-- `getActiveAthan(times, now)` in `prayerTimeUtils.ts`: pure and easy to test.
-- New `Components/AthanBanner.tsx`, placed in `display/page.tsx` **above both the normal and off-peak screens**.
-  Off-peak ends an hour before Fajr jama'at, and on 25 and 26 October 2026 Fajr began 100 and 98 minutes before it,
-  so a banner inside the normal screen would have been missed.
-- `data-display-busy="athan"` stops a new version reloading the page during the banner.
-- Key **8** previews it, like the existing preview keys, and is listed in the `H` help.
-- Reduced motion: appears without sliding.
+- `getAthanPhase(times, now)` in `prayerTimeUtils.ts` returns `countdown`, `athan` or nothing, with the prayer
+  and jama'at time. It is pure and easy to test.
+- New `Components/AthanOverlay.tsx`, reusing `Components/TimeUntil.tsx` for the timer rather than copying it.
+- It is placed in `display/page.tsx` **above both the normal and off-peak screens**, not inside `PrayerTimeline`.
+  Off-peak has no countdown strip and ends an hour before Fajr jama'at, but on 25 and 26 October 2026 Fajr began
+  100 and 98 minutes before jama'at. On those days the strip appears along the bottom of the off-peak screen.
+- The full-screen jama'at overlay stays on top if the two ever meet.
+- `data-display-busy="athan"` stops a new version reloading the page while it shows.
+- Key **8** previews both stages (10 seconds of countdown, then the athan message), like key 3 does for jama'at,
+  and is listed in the `H` help.
+- Reduced motion: the overlay appears without sliding in.
 
 ## Order of work
 
@@ -139,7 +158,7 @@ check must run daily; it can't be a fixed setting.
 | --- | --- | --- |
 | 0 | Upload January 2027 | Deadline is 31 December; no code |
 | 1 | Keep good times on screen; resolver, cache and labels on display and website | Removes the full-screen failures |
-| 2 | Athan banner | Uses the resolver's sources and Isha correction |
+| 2 | Athan countdown | Uses the resolver's sources and Isha correction |
 | 3 | Admin warnings, editor checks, sync report | Stops gaps being created |
 | 4 | Website error pages | Independent and small |
 
@@ -149,15 +168,19 @@ check must run daily; it can't be a fixed setting.
   Dhuhr; Ramadan Fajr and Maghrib; and the real cases of 31 July, 15 March and 2 October 2026.
 - **Screens:** one blank field leaves the other prayers, countdown and overlays working; a failed refresh keeps
   the times visible.
-- **Banner:** start, last second and after; Isha gaps of 0, 3, 4 and 5 minutes; Fajr during off-peak; Friday
-  wording; carried times; reload part-way through.
-- **Browser check** at 1920 × 1080 in both themes, for the banner and the "Yesterday's time" label.
+- **Athan countdown:** 61, 60 and 1 seconds before; athan time; 119 and 120 seconds after; Isha gaps of 0, 2, 3 and
+  5 minutes; Maghrib never; Fajr during off-peak; Friday wording; carried times; reload part-way through.
+- **Browser check** at 1920 × 1080 in both themes, for the athan countdown and the "Yesterday's time" label.
 
-## Decisions for the masjid
+## Decisions
 
-1. **Is the athan called at the start times in the table?** The plan assumes so. If it is called a fixed time
-   before jama'at instead, the banner should follow that.
-2. **Yesterday's time or skip?** The plan does this automatically. An admin switch for "always skip" is a small
-   addition if wanted.
-3. **Should the banner appear over the slideshow?** The slideshow replaces the whole screen, including the
-   existing jama'at overlay. The plan leaves it that way.
+Confirmed by the masjid:
+
+- The athan is called at the start times in the table.
+- Skipping a missing prayer time is automatic, with no admin switch.
+- The athan message covers the countdown strip: one minute of countdown, then 2 minutes at the athan.
+
+Still open:
+
+1. **If a start time is missing and yesterday's is used, should the athan countdown still run?** The plan says no,
+   because it could announce the athan 1 to 3 minutes early or late.
