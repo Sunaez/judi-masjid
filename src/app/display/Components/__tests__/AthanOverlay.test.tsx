@@ -48,6 +48,15 @@ it('counts down for a minute, announces for two, then leaves', () => {
   expect(overlay()).toBeNull()
 })
 
+it("ends before the full-screen jama'at countdown starts", () => {
+  jest.setSystemTime(new Date('2026-12-31T13:47:59Z'))
+  mockContext.prayerTimes = { ...times, asrJamaat: '13:49' }
+  render(<AthanOverlay />)
+  expect(screen.getByRole('status')).toBeInTheDocument()
+  advance(1_000)
+  expect(overlay()).toBeNull()
+})
+
 it('carries on from the right point after a reload', () => {
   jest.setSystemTime(new Date('2026-12-31T13:48:30Z'))
   render(<AthanOverlay />)

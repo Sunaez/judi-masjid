@@ -50,8 +50,8 @@ html.dark .display-sky-night { opacity: 1; }
 .display-downtime-screen .downtime-prayer-row { background: var(--surface-raised); border: 1px solid var(--border-color); box-shadow: var(--surface-shadow); }
 .islamic-backdrop-downtime { opacity: .7; }
 
-/* Athan countdown: covers just the "Time until" strip at the bottom of the stage. It sits below the
-   full-screen prayer overlays (z-20). */
+/* Athan countdown: covers just the "Time until" strip at the bottom of the stage. It is drawn above
+   the full-screen jama'at overlay, so getAthanPhase ends it before that one starts. */
 .athan-overlay {
   position: absolute;
   inset: auto 0 0;

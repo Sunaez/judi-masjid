@@ -193,6 +193,7 @@ export interface AthanPhase {
 /**
  * The athan to announce now: from one minute before a prayer's start until two minutes after.
  * Maghrib is never announced (it is prayed at the athan), and Isha only when its jama'at is later.
+ * The message ends early when the full-screen jama'at countdown begins, a minute before the jama'at.
  * A prayer with no start time, or whose jama'at isn't after its start, is skipped.
  */
 export function getAthanPhase(
@@ -213,7 +214,9 @@ export function getAthanPhase(
     const [hours, minutes] = startTime.split(':').map(Number)
     const at = mosqueTimeOnDate(hours, minutes, now)
     const sinceAthan = now.getTime() - at.getTime()
-    if (sinceAthan < -ATHAN_COUNTDOWN_MS || sinceAthan >= ATHAN_MESSAGE_MS) continue
+    const minutesToJamaat = jamaatTime ? timeToMinutes(jamaatTime) - timeToMinutes(startTime) : 0
+    const messageMs = minutesToJamaat > 0 ? Math.min(ATHAN_MESSAGE_MS, (minutesToJamaat - 1) * 60_000) : ATHAN_MESSAGE_MS
+    if (sinceAthan < -ATHAN_COUNTDOWN_MS || sinceAthan >= messageMs) continue
     return {
       phase: sinceAthan < 0 ? 'countdown' : 'athan',
       name,

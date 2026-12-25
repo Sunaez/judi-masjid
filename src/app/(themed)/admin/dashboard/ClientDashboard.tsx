@@ -8,6 +8,7 @@ import NavBar from '../AdminComponents/NavBar'
 import AdminDialog from '../AdminComponents/AdminDialog'
 import MessageList, { type MessageRecord } from './DashBoardComponents/MessageList'
 import Notification from './DashBoardComponents/Notification'
+import PrayerTimesCheck from './DashBoardComponents/PrayerTimesCheck'
 
 function LoadingPanel() {
   return <div className="admin-loading" role="status">Loading tools...</div>
@@ -35,8 +36,11 @@ export default function ClientDashboard() {
   const [selectedMessage, setSelectedMessage] = useState<MessageRecord | null>(null)
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
 
+  const [timesVersion, setTimesVersion] = useState(0)
+
   // Stable callbacks keep live subscriptions from restarting and replacing draft inputs.
   const onSuccess = useCallback((message: string) => setToast({ type: 'success', message }), [])
+  const onTimesSynced = useCallback((message: string) => { onSuccess(message); setTimesVersion(version => version + 1) }, [onSuccess])
   const onError = useCallback((message: string) => setToast({ type: 'error', message }), [])
   const dismissToast = useCallback(() => setToast(null), [])
   const closeModal = useCallback(() => { setModal(null); setClosing(false); setSelectedMessage(null) }, [])
@@ -56,6 +60,7 @@ export default function ClientDashboard() {
             <Monitor size={18} aria-hidden="true" /> Preview display <ArrowUpRight size={16} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
           </Link>
         </div>
+        <PrayerTimesCheck refreshKey={timesVersion} onSync={() => openModal('sync')} />
         <section className="admin-quick-section" aria-labelledby="quick-actions-title">
           <div className="admin-section-heading"><h2 id="quick-actions-title">Quick actions</h2><span>Your everyday masjid tools</span></div>
           <div className="admin-quick-actions">
@@ -92,7 +97,7 @@ export default function ClientDashboard() {
       {modal && <AdminDialog open onClose={closeModal} title={modalTitles[modal]} busy={closing} wide={modal !== 'sync'}>
         {modal === 'message' && <AddMessage onClose={closeModal} setClosing={setClosing} onSuccess={() => onSuccess('Message added successfully')} onError={onError} />}
         {modal === 'animation' && selectedMessage && <AddAnimation message={selectedMessage} onClose={closeModal} setClosing={setClosing} onSuccess={() => onSuccess('Animation saved successfully')} onError={onError} />}
-        {modal === 'sync' && <SyncPrayerTimes onClose={closeModal} setClosing={setClosing} onSuccess={onSuccess} onError={onError} />}
+        {modal === 'sync' && <SyncPrayerTimes onClose={closeModal} setClosing={setClosing} onSuccess={onTimesSynced} onError={onError} />}
         {modal === 'timetables' && <ManageTimetables onClose={closeModal} setClosing={setClosing} onSuccess={onSuccess} onError={onError} />}
       </AdminDialog>}
       {toast && <Notification type={toast.type} message={toast.message} onDone={dismissToast} />}

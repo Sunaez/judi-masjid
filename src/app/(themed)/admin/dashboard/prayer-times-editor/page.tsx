@@ -1,8 +1,9 @@
 ﻿"use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { getPrayerTimesByMonth, batchSavePrayerTimes } from "@/lib/firebase/prayerTimes";
+import { findTimeProblems, hasAnyTime, isRealDateKey, type DateProblems } from "@/lib/prayerTimeChecks";
 import NavBar from "../../AdminComponents/NavBar";
 import Notification from "../DashBoardComponents/Notification";
 import AdminDialog from "../../AdminComponents/AdminDialog";
@@ -20,15 +21,19 @@ interface PrayerTimeRow {
   ishaStart: string;
   ishaJamaat: string;
   isModified?: boolean;
+  // A time or date was typed or pasted (not just archived), so check it before saving.
+  isEdited?: boolean;
   archived?: boolean;
 }
 
-type ColumnKey = keyof Omit<PrayerTimeRow, 'isModified' | 'archived'>;
+type ColumnKey = keyof Omit<PrayerTimeRow, 'isModified' | 'isEdited' | 'archived'>;
 
 const COLUMN_KEYS: ColumnKey[] = [
   'date', 'fajrStart', 'fajrJamaat', 'sunrise', 'dhuhrStart',
   'dhuhrJamaat', 'asrStart', 'asrJamaat', 'maghrib', 'ishaStart', 'ishaJamaat'
 ];
+
+const MAX_LISTED_PROBLEMS = 10;
 
 export default function PrayerTimesEditorPage() {
   const router = useRouter();
@@ -41,6 +46,15 @@ export default function PrayerTimesEditorPage() {
   const [showArchived, setShowArchived] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [exitModalOpen, setExitModalOpen] = useState(false);
+  // Set while asking whether to save edited rows that have problems.
+  const [saveCheck, setSaveCheck] = useState<{ problems: DateProblems[]; exit: boolean } | null>(null);
+
+  // Blank rows are skipped when saving, so they are not marked.
+  const problemsByRow = useMemo(
+    () => new Map(prayerTimes.filter(hasAnyTime).map(row => [row, findTimeProblems(row)])),
+    [prayerTimes]
+  );
+  const problemDates = prayerTimes.filter(row => (showArchived || !row.archived) && problemsByRow.get(row)?.length).length;
 
   useEffect(() => {
     if (!hasChanges) return;
@@ -161,6 +175,7 @@ export default function PrayerTimesEditorPage() {
       ...updatedRows[index],
       [field]: value,
       isModified: true,
+      isEdited: true,
     };
     setPrayerTimes(updatedRows);
     setHasChanges(true);
@@ -296,6 +311,7 @@ export default function PrayerTimesEditorPage() {
         ...updatedRows[rowIndex],
         [colKey]: lines[0],
         isModified: true,
+        isEdited: true,
       };
     } else {
       // Multiple lines - paste starting from current cell going down
@@ -306,6 +322,7 @@ export default function PrayerTimesEditorPage() {
             ...updatedRows[targetIdx],
             [colKey]: value,
             isModified: true,
+            isEdited: true,
           };
         }
       });
@@ -351,7 +368,22 @@ export default function PrayerTimesEditorPage() {
     setHasChanges(true);
   };
 
-  const handleSave = async () => {
+  /** Saves, or first asks about problems in the rows edited since the last save. */
+  const handleSave = async ({ exit = false, confirmed = false } = {}): Promise<boolean> => {
+    const edited = prayerTimes.filter(row => row.isEdited && hasAnyTime(row));
+    const badDate = edited.find(row => !isRealDateKey(row.date));
+    if (badDate) {
+      setToast({ type: 'error', message: `"${badDate.date}" is not a date. Use DD/MM/YYYY, then save again.` });
+      return false;
+    }
+    const problems = edited
+      .map(row => ({ date: row.date, messages: (problemsByRow.get(row) ?? []).map(problem => problem.message) }))
+      .filter(({ messages }) => messages.length > 0);
+    if (problems.length > 0 && !confirmed) {
+      setSaveCheck({ problems, exit });
+      return false;
+    }
+
     setSaving(true);
     setError(null);
     try {
@@ -395,7 +427,13 @@ export default function PrayerTimesEditorPage() {
   };
 
   const handleSaveAndExit = async () => {
-    if (await handleSave()) router.push("/admin/dashboard");
+    if (await handleSave({ exit: true })) router.push("/admin/dashboard");
+  };
+
+  const handleSaveAnyway = async () => {
+    const exit = saveCheck?.exit;
+    setSaveCheck(null);
+    if (await handleSave({ confirmed: true }) && exit) router.push("/admin/dashboard");
   };
 
   const handleExit = () => {
@@ -508,7 +546,7 @@ export default function PrayerTimesEditorPage() {
               </button>
 
               <button
-                onClick={handleSave}
+                onClick={() => handleSave()}
                 disabled={saving || !hasChanges}
                 aria-label={saving ? "Saving..." : "Save"}
                 className="aero-button"
@@ -569,6 +607,11 @@ export default function PrayerTimesEditorPage() {
 
         {/* Table Container */}
         <p className="admin-editor-note" role="status">{hasChanges ? 'You have unsaved changes. Save before switching years.' : 'Changes are only published when you save.'} Select past dates to archive or delete them. Scroll across the table to see every prayer.</p>
+        {!loading && problemDates > 0 && (
+          <p className="admin-editor-note" role="status">
+            {problemDates === 1 ? '1 date has' : `${problemDates} dates have`} a missing or doubtful time, marked in red. Point at a red box to see why.
+          </p>
+        )}
         <div className="aero-panel admin-editor-table">
           {loading ? (
             <div className="flex items-center justify-center h-96">
@@ -658,14 +701,21 @@ export default function PrayerTimesEditorPage() {
                             className="w-4 h-4 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
                           />
                         </td>
-                        {COLUMN_KEYS.map((colKey) => (
+                        {COLUMN_KEYS.map((colKey) => {
+                          const problem = colKey === 'date'
+                            ? (row.isEdited && !isRealDateKey(row.date) ? 'Not a date (use DD/MM/YYYY)' : '')
+                            : (problemsByRow.get(row) ?? []).filter(({ fields }) => fields.includes(colKey)).map(({ message }) => message).join('; ');
+                          return (
                           <td
                             key={colKey}
+                            data-problem={problem ? true : undefined}
                             className="px-4 py-2 border border-[var(--secondary-color)]"
                           >
                             <input
                               type="text"
                               aria-label={`${colKey} for ${row.date}`}
+                              aria-invalid={problem ? true : undefined}
+                              title={problem || undefined}
                               disabled={saving}
                               value={row[colKey]}
                               onChange={(e) => handleCellChange(actualIndex, colKey, e.target.value)}
@@ -674,7 +724,8 @@ export default function PrayerTimesEditorPage() {
                               placeholder={colKey === 'date' ? 'DD/MM/YYYY' : 'HH:MM'}
                             />
                           </td>
-                        ))}
+                          );
+                        })}
                       </tr>
                     );
                   })}
@@ -691,6 +742,18 @@ export default function PrayerTimesEditorPage() {
           <button onClick={handleSaveAndExitFromModal} disabled={saving} className="aero-button">Save Changes &amp; Exit</button>
           <button onClick={handleExitWithoutSaving} disabled={saving} className="admin-danger-button">Discard Changes &amp; Exit</button>
           <button data-autofocus onClick={() => setExitModalOpen(false)} disabled={saving} className="aero-button aero-button-secondary">Continue editing</button>
+        </div>
+      </AdminDialog>
+
+      <AdminDialog open={saveCheck !== null} onClose={() => setSaveCheck(null)} title="Check these times" busy={saving}
+        description="The display and website leave out any missing time. You can save now and fix these later.">
+        <ul className="admin-problem-list">
+          {saveCheck?.problems.slice(0, MAX_LISTED_PROBLEMS).map(({ date, messages }, index) => <li key={`${date}-${index}`}>{date}: {messages.join('; ')}</li>)}
+          {saveCheck && saveCheck.problems.length > MAX_LISTED_PROBLEMS && <li>and {saveCheck.problems.length - MAX_LISTED_PROBLEMS} more dates</li>}
+        </ul>
+        <div className="mt-6 flex flex-col gap-3">
+          <button data-autofocus onClick={() => setSaveCheck(null)} disabled={saving} className="aero-button">Go back and fix</button>
+          <button onClick={handleSaveAnyway} disabled={saving} className="aero-button aero-button-secondary">Save anyway</button>
         </div>
       </AdminDialog>
 

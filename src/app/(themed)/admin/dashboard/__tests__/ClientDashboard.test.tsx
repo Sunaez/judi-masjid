@@ -33,6 +33,7 @@ jest.mock('../DashBoardComponents/MessageList', () => ({
     return <Display messages={[]} loading={false} error={null} onDeleteClick={jest.fn()} onAddAnimation={jest.fn()} />
   },
 }))
+jest.mock('../DashBoardComponents/PrayerTimesCheck', () => ({ __esModule: true, default: () => null }))
 jest.mock('next/dynamic', () => ({
   __esModule: true,
   default: (loader: Function) => {

@@ -15,6 +15,7 @@ import { db } from '../firebase';
 import type { RawPrayerTimes } from '@/app/FetchPrayerTimes';
 import { isSimulatedConnectionError } from '@/app/display/context/displayFlags';
 import { refreshPublicPages } from '../refreshPublicPages';
+import { findTimeProblems, isRealDateKey, type DateProblems } from '../prayerTimeChecks';
 
 /**
  * Firestore prayer time document structure
@@ -199,6 +200,8 @@ export async function getPrayerTimesByMonth(
   try {
     const monthRef = collection(db, 'prayerTimes', year, month);
     const querySnapshot = await getDocs(monthRef);
+    // Offline, Firestore answers from its cache; an empty answer then doesn't mean an empty month.
+    if (querySnapshot.empty && querySnapshot.metadata?.fromCache) throw new Error('offline');
 
     return querySnapshot.docs.map(doc => doc.data() as PrayerTimeDocument);
   } catch (error) {
@@ -267,11 +270,24 @@ export async function moveToLegacy(beforeDate: string): Promise<number> {
   }
 }
 
+export interface SyncResult {
+  success: number;
+  failed: number;
+  /** Saved dates, from today on, with missing or doubtful times. */
+  problems: DateProblems[];
+  /** Spreadsheet rows that could not be saved, e.g. "Row 12: "32/01/2027" is not a date (use DD/MM/YYYY)". */
+  skipped: string[];
+  /** The last date in the spreadsheet that has any times (DD/MM/YYYY). */
+  lastDate: string | null;
+}
+
+const sortableDate = (date: string) => date.split('/').reverse().join('');
+
 /**
  * Sync from Google Sheets CSV to Firebase
- * Parses CSV and saves all rows to Firestore
+ * Parses CSV, saves all rows to Firestore and reports what needs fixing in the spreadsheet
  */
-export async function syncFromCSV(csvUrl: string): Promise<{ success: number; failed: number }> {
+export async function syncFromCSV(csvUrl: string): Promise<SyncResult> {
   try {
     const res = await fetch(csvUrl);
     if (!res.ok) {
@@ -289,8 +305,15 @@ export async function syncFromCSV(csvUrl: string): Promise<{ success: number; fa
 
     const prayerTimesArray: Array<{ date: string; times: RawPrayerTimes }> = [];
 
-    for (const row of dataRows) {
-      if (row.length < 11) continue; // Skip incomplete rows
+    const skipped: string[] = [];
+
+    for (const [index, row] of dataRows.entries()) {
+      if (row.every(cell => !cell)) continue; // A blank line isn't a mistake
+      const rowNumber = index + 2; // As numbered in the spreadsheet, after the header
+      if (row.length < 11) {
+        skipped.push(`Row ${rowNumber}: some columns are missing`);
+        continue;
+      }
 
       const [
         date,
@@ -307,8 +330,8 @@ export async function syncFromCSV(csvUrl: string): Promise<{ success: number; fa
       ] = row;
 
       // Validate date format (DD/MM/YYYY)
-      if (!/^\d{2}\/\d{2}\/\d{4}$/.test(date)) {
-        console.warn(`Skipping invalid date: ${date}`);
+      if (!isRealDateKey(date)) {
+        skipped.push(`Row ${rowNumber}: "${date}" is not a date (use DD/MM/YYYY)`);
         continue;
       }
 
@@ -331,9 +354,16 @@ export async function syncFromCSV(csvUrl: string): Promise<{ success: number; fa
 
     await batchSavePrayerTimes(prayerTimesArray);
 
+    const today = sortableDate(getTodayDateString());
+    const checked = prayerTimesArray
+      .map(({ date, times }) => ({ date, messages: findTimeProblems(times).map(problem => problem.message) }))
+      .sort((a, b) => sortableDate(a.date).localeCompare(sortableDate(b.date)));
     return {
       success: prayerTimesArray.length,
-      failed: dataRows.length - prayerTimesArray.length,
+      failed: skipped.length,
+      problems: checked.filter(({ date, messages }) => messages.length > 0 && sortableDate(date) >= today),
+      skipped,
+      lastDate: checked.filter(({ messages }) => messages[0] !== 'No prayer times').at(-1)?.date ?? null,
     };
   } catch (error) {
     console.error('Error syncing from CSV:', error);

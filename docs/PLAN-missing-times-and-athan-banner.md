@@ -1,6 +1,6 @@
 # Plan: missing prayer times, error handling, and the athan countdown
 
-Status: **phases 1 and 2 are built; phases 3 and 4 are not started.** Phase 0 (uploading January 2027) is a data task
+Status: **phases 1 to 3 are built; phase 4 is not started.** Phase 0 (uploading January 2027) is a data task
 for the masjid. "What happens today" below describes the code before phase 1. Based on the code at `d5bc19a` and a read of the live
 `prayerTimes` collection on 25 December 2026 (396 days, 1 Dec 2025 to 31 Dec 2026).
 
@@ -133,7 +133,7 @@ and size. The timeline, messages and everything else stay visible.
 - It is placed in `display/page.tsx` **above both the normal and off-peak screens**, not inside `PrayerTimeline`.
   Off-peak has no countdown strip and ends an hour before Fajr jama'at, but on 25 and 26 October 2026 Fajr began
   100 and 98 minutes before jama'at. On those days the strip appears along the bottom of the off-peak screen.
-- The full-screen jama'at overlay stays on top if the two ever meet.
+- The message ends early if the full-screen jama'at countdown starts within the two minutes.
 - `data-display-busy="athan"` stops a new version reloading the page while it shows.
 - Key **8** previews both stages (10 seconds of countdown, then the athan message), like key 3 does for jama'at,
   and is listed in the `H` help.

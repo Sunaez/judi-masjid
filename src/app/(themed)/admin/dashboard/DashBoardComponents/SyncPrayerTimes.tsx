@@ -2,7 +2,9 @@
 'use client';
 
 import React, { useState } from 'react';
-import { syncFromCSV, getTodayDateString } from '@/lib/firebase/prayerTimes';
+import { syncFromCSV, getTodayDateString, type SyncResult } from '@/lib/firebase/prayerTimes';
+import { formatGregorianDateForKey } from '@/lib/islamicDate';
+import { CHECK_DAYS_AHEAD, upcomingDateKeys } from '@/lib/prayerTimeChecks';
 
 interface SyncPrayerTimesProps {
   onClose: () => void;
@@ -14,6 +16,22 @@ interface SyncPrayerTimesProps {
 const CSV_URL =
   'https://docs.google.com/spreadsheets/d/e/2PACX-1vQfoFEcprp-CYQjw40GrjdNWToUSvv10TjQzpw30vPkpLdwLz5NSeKKhNlsseeAkWR5wBAZLnzNpDcq/pub?output=csv';
 
+/** What to fix in the spreadsheet after a sync, as plain sentences. */
+function reportLines({ problems, skipped, lastDate }: SyncResult): string[] {
+  const sortable = (date: string) => date.split('/').reverse().join('');
+  const horizon = upcomingDateKeys().at(-1)!;
+  const endsSoon = !lastDate || sortable(lastDate) < sortable(horizon);
+  return [
+    ...(endsSoon
+      ? [lastDate
+        ? `The spreadsheet's prayer times stop on ${formatGregorianDateForKey(lastDate)}, less than ${CHECK_DAYS_AHEAD} days away. Add the next month.`
+        : 'The spreadsheet has no prayer times.']
+      : []),
+    ...problems.map(({ date, messages }) => `${formatGregorianDateForKey(date)}: ${messages.join('; ')}`),
+    ...skipped.map(line => `${line}. This row was not saved.`),
+  ];
+}
+
 export default function SyncPrayerTimes({
   onClose,
   setClosing,
@@ -22,11 +40,13 @@ export default function SyncPrayerTimes({
 }: SyncPrayerTimesProps) {
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncStatus, setSyncStatus] = useState<string>('');
+  const [report, setReport] = useState<string[]>([]);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
 
   const handleSync = async () => {
     setIsSyncing(true);
     setClosing(true);
+    setReport([]);
     setSyncStatus('Fetching data from Google Sheets...');
 
     try {
@@ -34,7 +54,7 @@ export default function SyncPrayerTimes({
 
       setSyncStatus(
         `✅ Sync completed! ${result.success} prayer times saved${
-          result.failed > 0 ? `, ${result.failed} failed` : ''
+          result.failed > 0 ? `, ${result.failed} not saved` : ''
         }`
       );
 
@@ -44,6 +64,14 @@ export default function SyncPrayerTimes({
       onSuccess(
         `Successfully synced ${result.success} prayer times to Firebase`
       );
+
+      const lines = reportLines(result);
+      setReport(lines);
+      if (lines.length > 0) {
+        // Keep the report open until it has been read.
+        setClosing(false);
+        return;
+      }
 
       setTimeout(() => {
         setClosing(true);
@@ -103,6 +131,13 @@ export default function SyncPrayerTimes({
               }`}
             >
               <p className="font-medium">{syncStatus}</p>
+            </div>
+          )}
+
+          {report.length > 0 && (
+            <div role="alert" className="rounded-lg border border-[var(--admin-danger)] bg-[var(--admin-danger-bg)] p-4">
+              <p className="font-semibold text-[var(--admin-danger)]">Please check these in the spreadsheet, then sync again</p>
+              <ul className="admin-problem-list">{report.map(line => <li key={line}>{line}</li>)}</ul>
             </div>
           )}
 
