@@ -2,33 +2,17 @@
 'use client';
 
 import React from 'react';
-import type { MessageWithConditions } from './Messages';
+import { messageReference } from '@/lib/messageRules';
+import type { MessageData } from './types';
 
-interface FooterProps {
-  message: MessageWithConditions;
-}
-
-export default function Footer({ message }: FooterProps) {
-  const { sourceType, quran, hadith, other } = message;
-
+/** Where the words are from: "Al-Hijr 15:49" or "Sahih al-Bukhari 1032 (Sahih)". */
+export default function Footer({ message }: { message: MessageData }) {
+  const reference = messageReference(message);
+  if (!reference) return null;
+  const grade = message.sourceType === 'hadith' ? message.hadith?.authenticity?.trim() : '';
   return (
-    <div
-      className="absolute bottom-2 left-1/2 -translate-x-1/2 text-sm"
-      style={{ color: 'var(--text-color)' }}
-    >
-      {sourceType === 'quran' && quran && (
-        <>Sūrah {quran.surah}, Ayāh {quran.startAyah}
-          {quran.endAyah > quran.startAyah ? `-${quran.endAyah}` : ''}
-        </>
-      )}
-
-      {sourceType === 'hadith' && hadith && (
-        <>{hadith.author} #{hadith.number} ({hadith.authenticity})</>
-      )}
-
-      {sourceType === 'other' && other && (
-        <>Other message</>
-      )}
+    <div className="flex-none pt-4 text-center" style={{ color: 'var(--accent-color)', fontSize: 32, lineHeight: 1.4 }}>
+      {reference}{grade ? ` (${grade})` : ''}
     </div>
   );
 }

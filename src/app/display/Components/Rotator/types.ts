@@ -51,4 +51,11 @@ export interface MessageData {
     englishText: string;
   };
   animations?: AnimationData;
+  /** Rules that must all match. Older messages keep theirs in a `conditions` subcollection instead. */
+  conditions?: ConditionData[];
+  /** Only `false` switches a message off. */
+  enabled?: boolean;
+  /** First and last day to show it, as London dates (YYYY-MM-DD). */
+  startDate?: string;
+  endDate?: string;
 }

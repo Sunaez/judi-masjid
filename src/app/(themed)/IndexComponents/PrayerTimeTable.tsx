@@ -5,9 +5,10 @@ import { CalendarDays, Download, Moon, Sun, Sunrise, Sunset, CloudSun, Users } f
 import { usePrayerTimesContext } from '../../display/context/PrayerTimesContext'
 import { formatGregorianDateForKey, formatIslamicDateForKey } from '@/lib/islamicDate'
 import { getJumuahTime, isFriday } from '@/lib/jumuah'
-import { mosqueNoonForKey, mosqueParts } from '@/lib/mosqueClock'
+import { mosqueNoonForKey } from '@/lib/mosqueClock'
 import { getNextPrayer } from '@/lib/prayerTimeUtils'
 import { timetableHref } from '@/lib/timetableFile'
+import { mosqueToday, pickTimetables } from '@/lib/timetableSchedule'
 import TimetablePreview from './TimetablePreview'
 
 const TICK_MS = 30_000
@@ -46,6 +47,23 @@ function useNextPrayerName(prayerTimes: Parameters<typeof getNextPrayer>[0], jum
   return now ? getNextPrayer(prayerTimes, now, jumuahTimes)?.name ?? null : null
 }
 
+/**
+ * Today (YYYY-MM-DD) for choosing the timetable image, so a page left open changes over at
+ * midnight. Starts from the date of the times shown, so the first render matches the server's.
+ */
+function useToday(timesDate: string | null) {
+  const [today, setToday] = useState(() => timesDate?.split('/').reverse().join('-') ?? null)
+  useEffect(() => {
+    const update = () => setToday(mosqueToday())
+    update()
+    const id = setInterval(update, TICK_MS)
+    // Timers sleep in background tabs and on locked phones.
+    document.addEventListener('visibilitychange', update)
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', update) }
+  }, [])
+  return today
+}
+
 /** The bundled monthly file is used only if it exists; most months have none. */
 function useStaticFileExists(path: string, enabled: boolean) {
   const [exists, setExists] = useState<boolean | null>(null)
@@ -65,7 +83,7 @@ export default function PrayerTimesTable({
 }: {
   variant?: 'card' | 'inline'
 }) {
-  const { prayerTimes, timesDate, isDayMissing, jumuahTimes, timetable, isLoading, error, isRamadan } = usePrayerTimesContext()
+  const { prayerTimes, timesDate, isDayMissing, jumuahTimes, timetables, isLoading, error, isRamadan } = usePrayerTimesContext()
   // A failed refresh must not hide times we already have.
   const isError = !!error && !prayerTimes
 
@@ -101,23 +119,32 @@ export default function PrayerTimesTable({
 
   const hasMissingTime = rows.some(row => row.start === null || row.jamaat === null)
 
-  // The timetable published in admin (served by /timetable, whether it is in Storage or an
-  // older upload), otherwise this month's bundled file if there is one.
+  // The timetable uploaded in admin for today (served by /timetable), otherwise this month's
+  // bundled file if there is one. Another month's is never shown.
+  const today = useToday(timesDate)
+  const { main: timetable, also } = useMemo(
+    () => (today ? pickTimetables(timetables, today) : { main: null, also: null }),
+    [timetables, today]
+  )
   const file = useMemo(() => {
-    const { year, month } = mosqueParts()
-    const monthName = new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, 1)))
-    const label = timetable?.label ?? `${isRamadan ? 'Ramadan' : monthName} ${year} timetable`
     if (timetable) {
-      return { viewHref: timetableHref(timetable.version), downloadHref: timetableHref(timetable.version, true), downloadName: timetable.fileName, label, year }
+      return {
+        viewHref: timetableHref(timetable.version), downloadHref: timetableHref(timetable.version, true),
+        downloadName: timetable.fileName, label: timetable.label, isRamadan: timetable.kind === 'ramadan',
+      }
     }
-    const fileName = isRamadan ? `R-${year}.jpg` : `${String(month).padStart(2, '0')}-${year}.jpg`
-    return { viewHref: `/Timetables/${fileName}`, downloadHref: `/Timetables/${fileName}`, downloadName: fileName, label, year }
-  }, [isRamadan, timetable])
-  const staticExists = useStaticFileExists(file.viewHref, !timetable)
-  const hasFile = Boolean(timetable) || staticExists !== false
+    if (!today) return null
+    const [year, month] = today.split('-')
+    const monthName = new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' }).format(new Date(`${today}T12:00:00Z`))
+    const fileName = isRamadan ? `R-${year}.jpg` : `${month}-${year}.jpg`
+    const href = `/Timetables/${fileName}`
+    return { viewHref: href, downloadHref: href, downloadName: fileName, label: `${isRamadan ? 'Ramadan' : monthName} ${year} timetable`, isRamadan }
+  }, [isRamadan, timetable, today])
+  const staticExists = useStaticFileExists(file?.viewHref ?? '', !timetable && file !== null)
+  const hasFile = Boolean(timetable) || (file !== null && staticExists !== false)
 
   // Shown even when today's times fail to load: the monthly timetable is the fallback.
-  const timetableActions = hasFile && (
+  const timetableActions = file && hasFile && (
     <div className="prayer-table-actions">
       <TimetablePreview imageSrc={file.viewHref} label={file.label} />
       <a
@@ -129,6 +156,11 @@ export default function PrayerTimesTable({
         <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span>Download {file.label}</span>
       </a>
+      {also && (
+        <a href={timetableHref(also.version)} target="_blank" rel="noopener" className="prayer-table-also">
+          Also see the {also.label}<span className="sr-only"> (opens in a new tab)</span>
+        </a>
+      )}
     </div>
   )
 
@@ -213,17 +245,19 @@ export default function PrayerTimesTable({
         <div className="mt-6">
           <div className="rounded-2xl border border-[var(--secondary-color)] bg-[var(--secondary-color)]/20 p-4 text-center shadow-lg">
             <p className="text-3xl font-bold text-[var(--accent-color)]">Ramadan Mubarak</p>
-            <p className="mt-2 text-base text-[var(--text-color)]">
-              The Ramadan timetable is below. Use the buttons above to view it full size or save it.
-            </p>
+            {file?.isRamadan && hasFile && (
+              <p className="mt-2 text-base text-[var(--text-color)]">
+                The Ramadan timetable is below. Use the buttons above to view it full size or save it.
+              </p>
+            )}
           </div>
 
-          {hasFile && (
+          {file?.isRamadan && hasFile && (
             <a href={file.viewHref} target="_blank" rel="noopener" className="block mt-4">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={file.viewHref}
-                alt={`Ramadan ${file.year} timetable`}
+                alt={file.label}
                 loading="lazy"
                 decoding="async"
                 className="w-full rounded-xl border border-[var(--secondary-color)] object-contain"

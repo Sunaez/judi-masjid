@@ -32,8 +32,8 @@ interface PrayerTimesContextValue {
   timesDate: string | null;
   // Winter/summer Jumu'ah times from the admin settings (defaults until loaded).
   jumuahTimes: JumuahTimes;
-  // The active monthly timetable's download link (public site only), or null.
-  timetable: PublicTimetable | null;
+  // The current and coming timetable images with their days (public site only).
+  timetables: PublicTimetable[];
   isLoading: boolean;
   error: string | null;
   attempts: number;
@@ -64,19 +64,21 @@ interface PrayerTimesContextValue {
   clearSimulatedConnectionError: () => void;
 }
 
+const NO_TIMETABLES: PublicTimetable[] = [];
+
 const PrayerTimesContext = createContext<PrayerTimesContextValue | undefined>(undefined);
 
 export function PrayerTimesProvider({
   children,
   initialTimes = null,
   jumuahTimes = DEFAULT_JUMUAH_TIMES,
-  timetable = null,
+  timetables = NO_TIMETABLES,
 }: {
   children: ReactNode;
   /** Jumu'ah times read on the server (the public site); the display uses its own live listener. */
   jumuahTimes?: JumuahTimes;
-  /** The active monthly timetable's download link, read on the server. */
-  timetable?: PublicTimetable | null;
+  /** The current and coming timetable images, read on the server. */
+  timetables?: PublicTimetable[];
   /** Today's times rendered on the server, so the page has them before JavaScript runs. */
   initialTimes?: InitialPrayerTimes | null;
 }) {
@@ -202,7 +204,7 @@ export function PrayerTimesProvider({
     timesDate,
     isDayMissing: isDayMissing && !isSimulatingConnectionError,
     jumuahTimes,
-    timetable,
+    timetables,
     isLoading: effectiveLoading,
     error: effectiveError,
     attempts: effectiveAttempts,

@@ -4,12 +4,8 @@ import { GET } from '../route'
 const docName = 'projects/judi-test/databases/(default)/documents/timetables/abc123'
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])
 
-function queryResponse(fields: Record<string, string>) {
-  return {
-    ok: true, status: 200,
-    json: async () => [{ document: { name: docName, fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, { stringValue: v }])) } }],
-  }
-}
+const toFields = (fields: Record<string, string>) => Object.fromEntries(Object.entries(fields).map(([key, stringValue]) => [key, { stringValue }]))
+const documentResponse = (fields: Record<string, string>) => ({ ok: true, status: 200, json: async () => ({ name: docName, fields: toFields(fields) }) })
 
 describe('GET /timetable', () => {
   const originalEnv = { ...process.env }
@@ -28,15 +24,16 @@ describe('GET /timetable', () => {
     jest.restoreAllMocks()
   })
 
-  it('serves an upload from Storage inline, and as a named attachment with ?download=1', async () => {
+  it('serves the timetable named in the link from Storage, inline or as a named attachment', async () => {
     fetchMock.mockImplementation(async (url: string) =>
-      url.includes('runQuery')
-        ? queryResponse({ label: 'December 2026', originalName: 'December 2026 Timetable.jpg', url: 'https://firebasestorage.googleapis.com/v0/b/x/o/timetables%2Fabc123.jpg?alt=media' })
+      url.includes('firestore')
+        ? documentResponse({ label: 'December 2026', originalName: 'December 2026 Timetable.jpg', url: 'https://firebasestorage.googleapis.com/v0/b/x/o/timetables%2Fabc123.jpg?alt=media' })
         : new Response(jpeg, { headers: { 'Content-Type': 'image/jpeg' } })
     )
 
     const inline = await GET(new Request('http://localhost/timetable?v=abc123'))
     expect(inline.status).toBe(200)
+    expect(fetchMock.mock.calls[0][0]).toBe(`https://firestore.googleapis.com/v1/${docName}`)
     expect(inline.headers.get('content-type')).toBe('image/jpeg')
     expect(inline.headers.get('content-disposition')).toMatch(/^inline; filename="December 2026 Timetable.jpg"/)
     expect(Buffer.from(await inline.arrayBuffer())).toEqual(jpeg)
@@ -46,24 +43,32 @@ describe('GET /timetable', () => {
     expect(download.headers.get('cache-control')).toMatch(/s-maxage=600/)
   })
 
-  it('decodes an older upload stored as base64 in Firestore', async () => {
+  it("without a name in the link, serves today's (saved in Firestore) and is not cached past midnight", async () => {
+    jest.useFakeTimers({ now: new Date('2026-11-30T23:59:00Z') })
     fetchMock.mockImplementation(async (url: string) =>
       url.includes('runQuery')
-        ? queryResponse({ label: 'November 2026', originalName: 'nov-timetable.png' })
-        : { ok: true, status: 200, json: async () => ({ fields: { imageData: { stringValue: `data:image/jpeg;base64,${jpeg.toString('base64')}` } } }) }
+        ? { ok: true, status: 200, json: async () => [{ document: { name: docName, fields: toFields({ label: 'November 2026' }) } }] }
+        : documentResponse({ label: 'November 2026', originalName: 'nov-timetable.png', imageData: `data:image/jpeg;base64,${jpeg.toString('base64')}` })
     )
 
     const response = await GET(new Request('http://localhost/timetable?download=1'))
     expect(response.status).toBe(200)
-    expect(fetchMock.mock.calls[1][0]).toBe(`https://firestore.googleapis.com/v1/${docName}?mask.fieldPaths=imageData`)
     // Older uploads were re-encoded as JPEG, so the extension follows the bytes.
     expect(response.headers.get('content-disposition')).toMatch(/^attachment; filename="nov-timetable.jpg"/)
+    expect(response.headers.get('cache-control')).toBe('public, max-age=60')
     expect(Buffer.from(await response.arrayBuffer())).toEqual(jpeg)
+
+    jest.setSystemTime(new Date('2026-12-01T00:00:00Z'))
+    expect((await GET(new Request('http://localhost/timetable'))).status).toBe(404)
+    jest.useRealTimers()
   })
 
-  it('answers 404 when no timetable is active', async () => {
-    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => [{ readTime: 'x' }] })
-    expect((await GET(new Request('http://localhost/timetable'))).status).toBe(404)
+  it('answers 404 for a timetable that does not exist or a made-up id', async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 404 })
+    expect((await GET(new Request('http://localhost/timetable?v=gone'))).status).toBe(404)
+    fetchMock.mockClear()
+    expect((await GET(new Request('http://localhost/timetable?v=../settings/jumuah'))).status).toBe(404)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('answers 502, not 404, when Firebase cannot be reached', async () => {

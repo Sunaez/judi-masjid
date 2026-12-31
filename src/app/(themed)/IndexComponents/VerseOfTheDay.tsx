@@ -5,6 +5,8 @@ import { collection, getDocs, orderBy, query } from 'firebase/firestore'
 
 import type { ConditionData, MessageData } from '@/app/display/Components/Rotator/types'
 import { db } from '@/lib/firebase'
+import { readConditions } from '@/lib/firebase/messages'
+import { isMessageActive, londonDay } from '@/lib/messageRules'
 import { formatVerseReference, tidyVerseText } from '@/lib/quranSurahs'
 
 const londonDateFormatter = new Intl.DateTimeFormat('en-CA', {
@@ -46,20 +48,17 @@ export default function VerseOfTheDay() {
         const snapshot = await getDocs(messagesQuery)
         const quranDocs = snapshot.docs.filter(docSnap => {
           const data = docSnap.data() as MessageData
-          return data.sourceType === 'quran' && Boolean(data.quran)
+          return data.sourceType === 'quran' && Boolean(data.quran) && isMessageActive(data, londonDay())
         })
 
         const loadedMessages = await Promise.all(
           quranDocs.map(async docSnap => {
             const data = docSnap.data() as MessageData
-            const conditionsSnapshot = await getDocs(collection(docSnap.ref, 'conditions'))
 
             return {
               id: docSnap.id,
               quran: data.quran!,
-              conditions: conditionsSnapshot.docs.map(
-                conditionDoc => conditionDoc.data() as ConditionData
-              ),
+              conditions: (await readConditions(docSnap)) as ConditionData[],
             }
           })
         )

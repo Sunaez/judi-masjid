@@ -307,7 +307,8 @@ for `getJumuahTime` across both clock changes, `formatIslamicDate` (20 Dec 2026 
   - *Fix after review:* the first version ignored old uploads and removed the preview dialog, so the live site lost
     both buttons.
 - **Storage plan:** new projects' default buckets need the Blaze plan. Check the project has a bucket before deploying
-  the storage rules; until it does, uploads fail but the site falls back cleanly.
+  the storage rules. Until it does, admin uploads are saved as base64 in Firestore (shrunk to fit if needed), which
+  `/timetable` serves the same way; once a bucket exists, new uploads go there and the migration script moves the rest.
 
 ## Order, size and testing
 

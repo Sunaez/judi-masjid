@@ -137,7 +137,7 @@ export function formatVerseReference(surah: string, startAyah: number | '', endA
   return name ? `${name} ${range}` : range
 }
 
-/** Collapse doubled punctuation such as "good.." while leaving a real ellipsis ("...") alone. */
+/** Collapse doubled punctuation such as "good.." or "deny?." while leaving a real ellipsis ("...") alone. */
 export function tidyVerseText(text: string): string {
-  return text.replace(/(?<!\.)\.\.(?!\.)/g, '.').replace(/([,;:!?])\1+/g, '$1').trim()
+  return text.replace(/([!?,;:])\.(?!\.)/g, '$1').replace(/(?<!\.)\.\.(?!\.)/g, '.').replace(/([,;:!?])\1+/g, '$1').trim()
 }

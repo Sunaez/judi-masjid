@@ -1,8 +1,8 @@
 /** @jest-environment node */
-import { getActiveTimetableLink } from '../activeTimetable'
+import { getTimetableSchedule } from '../activeTimetable'
 import { getJumuahTimes } from '../jumuahTimes'
 
-describe("server reads for Jumu'ah times and the active timetable", () => {
+describe("server reads for Jumu'ah times and the timetables", () => {
   const originalEnv = { ...process.env }
   const fetchMock = jest.fn()
 
@@ -33,18 +33,31 @@ describe("server reads for Jumu'ah times and the active timetable", () => {
     await expect(getJumuahTimes()).resolves.toEqual({ winter: '12:45', summer: '13:30' })
   })
 
-  it('tells pages only the label and id of the active timetable, never the image', async () => {
-    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => [{ document: { name: 'projects/judi-test/databases/(default)/documents/timetables/abc123', fields: { label: { stringValue: 'December 2026' }, originalName: { stringValue: 'Dec 2026.jpg' } } } }] })
-    await expect(getActiveTimetableLink()).resolves.toEqual({ label: 'December 2026', fileName: 'Dec 2026.jpg', version: 'abc123' })
+  it('gives pages the current and coming timetables, newest first, and never the image', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-31T12:00:00Z') })
+    const doc = (id: string, uploadedAt: string, fields: Record<string, string>) => ({ document: {
+      name: `projects/judi-test/databases/(default)/documents/timetables/${id}`,
+      fields: { uploadedAt: { timestampValue: uploadedAt }, ...Object.fromEntries(Object.entries(fields).map(([key, stringValue]) => [key, { stringValue }])) },
+    } })
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => [
+      doc('nov', '2026-10-30T10:00:00Z', { label: 'November 2026' }),
+      doc('dec', '2026-11-30T10:00:00Z', { label: 'December 2026 Timetable', originalName: 'Dec 2026.jpg' }),
+      doc('unknown', '2026-12-01T10:00:00Z', { label: 'New one' }),
+      doc('jan', '2026-12-31T10:00:00Z', { label: 'January', originalName: 'x.png', contentType: 'image/png', kind: 'month', startDate: '2027-01-01', endDate: '2027-01-31' }),
+    ] })
+    await expect(getTimetableSchedule()).resolves.toEqual([
+      { kind: 'month', startDate: '2027-01-01', endDate: '2027-01-31', label: 'January', fileName: 'x.png', version: 'jan' },
+      { kind: 'month', startDate: '2026-12-01', endDate: '2026-12-31', label: 'December 2026 Timetable', fileName: 'Dec 2026.jpg', version: 'dec' },
+    ])
     const body = JSON.parse(fetchMock.mock.calls[0][1].body)
-    expect(body.structuredQuery.select.fields).toEqual([{ fieldPath: 'label' }, { fieldPath: 'originalName' }, { fieldPath: 'contentType' }])
-    expect(fetchMock.mock.calls[0][0]).toMatch(/documents:runQuery$/)
+    expect(body.structuredQuery.select.fields.map((field: { fieldPath: string }) => field.fieldPath)).not.toContain('imageData')
+    jest.useRealTimers()
   })
 
-  it('returns null when no timetable is active, or the read fails', async () => {
+  it('returns nothing when there are no timetables, or the read fails', async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => [{ readTime: 'x' }] })
-    await expect(getActiveTimetableLink()).resolves.toBeNull()
+    await expect(getTimetableSchedule()).resolves.toEqual([])
     fetchMock.mockRejectedValueOnce(new Error('offline'))
-    await expect(getActiveTimetableLink()).resolves.toBeNull()
+    await expect(getTimetableSchedule()).resolves.toEqual([])
   })
 })

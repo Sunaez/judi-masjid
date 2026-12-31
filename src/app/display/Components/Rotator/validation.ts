@@ -1,3 +1,4 @@
+import { isIsoDate } from '@/lib/timetableSchedule';
 import type { ConditionData, MessageData } from './types';
 
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -36,6 +37,10 @@ export function isValidMessage(value: unknown): value is MessageData {
     // The existing editor saves blank optional references as an empty string.
     if (content[key] !== undefined && content[key] !== '' &&
         (typeof content[key] !== 'number' || !Number.isFinite(content[key]))) return false;
+  }
+  if (value.enabled !== undefined && typeof value.enabled !== 'boolean') return false;
+  for (const key of ['startDate', 'endDate']) {
+    if (value[key] !== undefined && !isIsoDate(value[key])) return false;
   }
   if (value.animations !== undefined) {
     if (!record(value.animations)) return false;

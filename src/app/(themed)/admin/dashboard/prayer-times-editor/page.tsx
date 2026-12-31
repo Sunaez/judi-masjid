@@ -1,802 +1,398 @@
-﻿"use client";
+'use client'
 
-import React, { useState, useEffect, useMemo } from "react";
-import { useRouter } from "next/navigation";
-import { getPrayerTimesByMonth, batchSavePrayerTimes } from "@/lib/firebase/prayerTimes";
-import { findTimeProblems, hasAnyTime, isRealDateKey, type DateProblems } from "@/lib/prayerTimeChecks";
-import NavBar from "../../AdminComponents/NavBar";
-import Notification from "../DashBoardComponents/Notification";
-import AdminDialog from "../../AdminComponents/AdminDialog";
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, FileSpreadsheet, Redo2, Save, Undo2, Wand2 } from 'lucide-react'
+import { getIslamicDateParts } from '@/lib/islamicDate'
+import { mosqueDateKey, mosqueNoonForKey } from '@/lib/mosqueClock'
+import { PRAYER_TIME_KEYS } from '@/lib/normalizePrayerTimes'
+import { findJumps, findTimeProblems, hasAnyTime, TIME_LABELS, type DateProblems, type TimeProblem } from '@/lib/prayerTimeChecks'
+import { monthDates, monthOfDate, shiftMonth, type CellChange, type TimeKey } from '@/lib/timetableGrid'
+import AdminDialog from '../../AdminComponents/AdminDialog'
+import { useNow } from '../useTodaysTimes'
+import Notification from '../DashBoardComponents/Notification'
+import DayForm from './DayForm'
+import FillJamaat from './FillJamaat'
+import SheetImport from './SheetImport'
+import TimesGrid, { type GridDay, type TimesGridHandle } from './TimesGrid'
+import { useTimesEditor, type Conflict } from './useTimesEditor'
 
-interface PrayerTimeRow {
-  date: string; // DD/MM/YYYY format
-  fajrStart: string;
-  fajrJamaat: string;
-  sunrise: string;
-  dhuhrStart: string;
-  dhuhrJamaat: string;
-  asrStart: string;
-  asrJamaat: string;
-  maghrib: string;
-  ishaStart: string;
-  ishaJamaat: string;
-  isModified?: boolean;
-  // A time or date was typed or pasted (not just archived), so check it before saving.
-  isEdited?: boolean;
-  archived?: boolean;
+const MAX_LISTED = 10
+const RAMADAN_MONTH = 9
+const PHONE = '(max-width: 699px)'
+const MONTH_NAMES = Array.from({ length: 12 }, (_, month) => new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' }).format(Date.UTC(2027, month, 1)))
+const monthName = (month: string) => new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T12:00:00Z`))
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
+const sortable = (date: string) => date.split('/').reverse().join('')
+const format = (date: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'Europe/London' }).format(mosqueNoonForKey(date))
+
+function describeDay(date: string, today: string): GridDay {
+  const weekday = format(date, { weekday: 'short' })
+  const hijri = getIslamicDateParts(mosqueNoonForKey(date))
+  return {
+    date,
+    name: `${weekday} ${Number(date.slice(0, 2))}`,
+    fullName: format(date, { weekday: 'long', day: 'numeric', month: 'long' }),
+    hijri: hijri?.month === RAMADAN_MONTH ? `Ram ${hijri.day}` : null,
+    isToday: date === today,
+    isFriday: weekday === 'Fri',
+  }
 }
 
-type ColumnKey = keyof Omit<PrayerTimeRow, 'isModified' | 'isEdited' | 'archived'>;
+/** One line for a day; several missing times are counted instead of listed. */
+function summarise(problems: TimeProblem[]): string[] {
+  const missing = problems.filter(({ message }) => message.endsWith('is missing'))
+  if (missing.length <= 2) return problems.map(({ message }) => message)
+  return [`${missing.length} times are missing`, ...problems.filter(problem => !missing.includes(problem)).map(({ message }) => message)]
+}
 
-const COLUMN_KEYS: ColumnKey[] = [
-  'date', 'fajrStart', 'fajrJamaat', 'sunrise', 'dhuhrStart',
-  'dhuhrJamaat', 'asrStart', 'asrJamaat', 'maghrib', 'ishaStart', 'ishaJamaat'
-];
+function useIsPhone() {
+  const [isPhone, setIsPhone] = useState(false)
+  useEffect(() => {
+    const query = window.matchMedia?.(PHONE)
+    if (!query) return
+    const update = () => setIsPhone(query.matches)
+    update()
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  return isPhone
+}
 
-const MAX_LISTED_PROBLEMS = 10;
+type Dialog = { kind: 'jamaat' } | { kind: 'sheet' } | { kind: 'discard' } | { kind: 'check'; problems: DateProblems[] } | { kind: 'conflicts'; conflicts: Conflict[] }
 
 export default function PrayerTimesEditorPage() {
-  const router = useRouter();
-  const [selectedYear, setSelectedYear] = useState<string>("");
-  const [prayerTimes, setPrayerTimes] = useState<PrayerTimeRow[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [hasChanges, setHasChanges] = useState(false);
-  const [showArchived, setShowArchived] = useState(false);
-  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-  const [exitModalOpen, setExitModalOpen] = useState(false);
-  // Set while asking whether to save edited rows that have problems.
-  const [saveCheck, setSaveCheck] = useState<{ problems: DateProblems[]; exit: boolean } | null>(null);
+  const editor = useTimesEditor()
+  const { saved, edits, restoredDays, loadMonths, valueOf, savedValue, timesOf, change, undo, redo, discard, save } = editor
+  const today = mosqueDateKey(useNow())
+  // The month most likely to need work: next month from the 16th, as for timetable images.
+  const [month, setMonth] = useState(() => shiftMonth(monthOfDate(today), Number(today.slice(0, 2)) > 15 ? 1 : 0))
+  const [failedMonth, setFailedMonth] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [dialog, setDialog] = useState<Dialog | null>(null)
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
+  const [active, setActive] = useState<{ date: string; key: TimeKey } | null>(null)
+  const isPhone = useIsPhone()
+  const grid = useRef<TimesGridHandle>(null)
+  /** A cell to show once its month is on screen (after undo). */
+  const pending = useRef<{ date: string; key: TimeKey } | null>(null)
 
-  // Blank rows are skipped when saving, so they are not marked.
-  const problemsByRow = useMemo(
-    () => new Map(prayerTimes.filter(hasAnyTime).map(row => [row, findTimeProblems(row)])),
-    [prayerTimes]
-  );
-  const problemDates = prayerTimes.filter(row => (showArchived || !row.archived) && problemsByRow.get(row)?.length).length;
+  const unsavedDates = Object.keys(edits)
+  const unsavedMonths = new Set(unsavedDates.map(monthOfDate))
+  const isLoaded = Boolean(saved[month])
+  const [year, monthNumber] = month.split('-').map(Number)
 
-  useEffect(() => {
-    if (!hasChanges) return;
-    const warnBeforeLeaving = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
-    window.addEventListener('beforeunload', warnBeforeLeaving);
-    return () => window.removeEventListener('beforeunload', warnBeforeLeaving);
-  }, [hasChanges]);
-
-  // Selection state
-  const [selectedRows, setSelectedRows] = useState<Set<number>>(new Set());
-  const [lastSelectedRow, setLastSelectedRow] = useState<number | null>(null);
-
-  // Initialize with current year
-  useEffect(() => {
-    const now = new Date();
-    const year = String(now.getFullYear());
-    setSelectedYear(year);
-  }, []);
-
-  // Load prayer times when year changes
-  useEffect(() => {
-    if (selectedYear) {
-      loadPrayerTimesForYear();
-    }
-  }, [selectedYear]);
-
-  const loadPrayerTimesForYear = async () => {
-    setLoading(true);
-    setError(null);
+  // The month before is needed too: its last days are compared with the 1st, and its jama'at times carry on.
+  const needed = [...new Set([month, ...unsavedMonths].flatMap(item => [shiftMonth(item, -1), item]))].sort().join()
+  const load = useCallback(async () => {
+    setFailedMonth(null)
     try {
-      const allData: PrayerTimeRow[] = [];
-
-      // Load all 12 months of selected year only
-      for (let month = 1; month <= 12; month++) {
-        const monthStr = String(month).padStart(2, "0");
-        const data = await getPrayerTimesByMonth(selectedYear, monthStr);
-
-        const rows: PrayerTimeRow[] = data.map((doc) => ({
-          date: doc.date,
-          fajrStart: doc.fajrStart,
-          fajrJamaat: doc.fajrJamaat,
-          sunrise: doc.sunrise,
-          dhuhrStart: doc.dhuhrStart,
-          dhuhrJamaat: doc.dhuhrJamaat,
-          asrStart: doc.asrStart,
-          asrJamaat: doc.asrJamaat,
-          maghrib: doc.maghrib,
-          ishaStart: doc.ishaStart,
-          ishaJamaat: doc.ishaJamaat,
-          isModified: false,
-          archived: doc.archived ?? false, // Read archived status from Firebase
-        }));
-
-        allData.push(...rows);
-      }
-
-      // Sort by date
-      allData.sort((a, b) => {
-        const [dayA, monthA, yearA] = a.date.split("/").map(Number);
-        const [dayB, monthB, yearB] = b.date.split("/").map(Number);
-        const dateA = new Date(yearA, monthA - 1, dayA);
-        const dateB = new Date(yearB, monthB - 1, dayB);
-        return dateA.getTime() - dateB.getTime();
-      });
-
-      // Add 31 empty rows after the most recent date (only within selected year)
-      if (allData.length > 0) {
-        const lastRow = allData[allData.length - 1];
-        const [day, month, year] = lastRow.date.split("/").map(Number);
-        let currentDate = new Date(year, month - 1, day);
-        const selectedYearNum = parseInt(selectedYear);
-
-        for (let i = 0; i < 31; i++) {
-          currentDate = new Date(currentDate.getTime() + 24 * 60 * 60 * 1000); // Add 1 day
-
-          // Stop if we've moved into the next year beyond selected year
-          if (currentDate.getFullYear() > selectedYearNum) {
-            break;
-          }
-
-          const newDay = String(currentDate.getDate()).padStart(2, "0");
-          const newMonth = String(currentDate.getMonth() + 1).padStart(2, "0");
-          const newYear = String(currentDate.getFullYear());
-          const newDate = `${newDay}/${newMonth}/${newYear}`;
-
-          allData.push({
-            date: newDate,
-            fajrStart: "",
-            fajrJamaat: "",
-            sunrise: "",
-            dhuhrStart: "",
-            dhuhrJamaat: "",
-            asrStart: "",
-            asrJamaat: "",
-            maghrib: "",
-            ishaStart: "",
-            ishaJamaat: "",
-            isModified: false,
-            archived: false,
-          });
-        }
-      }
-
-      setPrayerTimes(allData);
-      setHasChanges(false);
-      setSelectedRows(new Set());
-    } catch (err) {
-      console.error("Error loading prayer times:", err);
-      setError("Failed to load prayer times");
-    } finally {
-      setLoading(false);
+      await loadMonths(needed.split(','))
+    } catch {
+      setFailedMonth(month)
     }
-  };
+  }, [loadMonths, needed, month])
+  useEffect(() => { void load() }, [load])
 
-  const handleCellChange = (index: number, field: ColumnKey, value: string) => {
-    const updatedRows = [...prayerTimes];
-    updatedRows[index] = {
-      ...updatedRows[index],
-      [field]: value,
-      isModified: true,
-      isEdited: true,
-    };
-    setPrayerTimes(updatedRows);
-    setHasChanges(true);
-  };
+  // The rest of the year follows, for the marks on the tabs. Without it the tabs just have no marks.
+  useEffect(() => {
+    if (!isLoaded) return
+    loadMonths(MONTH_NAMES.map((_, index) => `${year}-${String(index + 1).padStart(2, '0')}`)).catch(() => {})
+  }, [isLoaded, loadMonths, year])
 
-  const toggleRowSelection = (index: number, e: React.MouseEvent | React.ChangeEvent) => {
-    const row = prayerTimes[index];
+  /** How many days of a month still need a time, from today on; null until it is loaded. */
+  const missingDays = useMemo(() => Object.fromEntries(MONTH_NAMES.map((_, index) => {
+    const item = `${year}-${String(index + 1).padStart(2, '0')}`
+    if (!saved[item]) return [item, null]
+    const dates = monthDates(item)
+    const timesIn = (date: string) => PRAYER_TIME_KEYS.filter(key => edits[date]?.[key]?.value ?? saved[item][date]?.[key]).length
+    const isMissing = (date: string) => timesIn(date) < PRAYER_TIME_KEYS.length
+    const coming = dates.filter(date => sortable(date) >= sortable(today))
+    // A past month is only marked when it is complete; there is nothing left to do in it.
+    if (coming.length === 0) return [item, dates.some(isMissing) ? null : { missing: 0, isEmpty: false }]
+    return [item, { missing: coming.filter(isMissing).length, isEmpty: !dates.some(timesIn) }]
+  })) as Record<string, { missing: number; isEmpty: boolean } | null>, [saved, edits, year, today])
 
-    // Prevent selection of current or future dates
-    if (isCurrentOrFutureDate(row.date)) {
-      return;
+  useEffect(() => {
+    if (unsavedDates.length === 0) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [unsavedDates.length])
+
+  const days = useMemo(() => monthDates(month).map(date => describeDay(date, today)), [month, today])
+
+  // Every doubtful time in the loaded months, by date. Empty days are not marked.
+  const problems = useMemo(() => {
+    const dates = [...new Set([...Object.values(saved).flatMap(Object.keys), ...Object.keys(edits)])].sort((a, b) => sortable(a).localeCompare(sortable(b)))
+    const filled = dates.map(date => ({ date, times: timesOf(date) })).filter(({ times }) => hasAnyTime(times))
+    const jumps = findJumps(filled)
+    return new Map(filled.map(({ date, times }) => [date, [...findTimeProblems(times), ...(jumps.get(date) ?? [])]]))
+  }, [saved, edits, timesOf])
+
+  const problemOf = (date: string, key: TimeKey) => {
+    const messages = (problems.get(date) ?? [])
+      .filter(({ fields }) => fields.includes(key))
+      // A day still being filled in has gaps; those are listed on Save instead.
+      .filter(({ message }) => !(edits[date] && message.endsWith('is missing')))
+      .map(({ message }) => message)
+    return messages.length > 0 ? messages.join('. ') : undefined
+  }
+  const isUnsaved = (date: string, key: TimeKey) => Boolean(edits[date]?.[key])
+  const toCheck = isLoaded ? days.flatMap(({ date }) => PRAYER_TIME_KEYS.filter(key => problemOf(date, key)).map(key => ({ date, key }))) : []
+
+  // ---------- Actions ----------
+  const show = (cell: { date: string; key: TimeKey }) => {
+    if (monthOfDate(cell.date) === month && grid.current) grid.current.goTo(cell.date, cell.key)
+    else {
+      pending.current = cell
+      setMonth(monthOfDate(cell.date))
     }
+    setActive(cell)
+  }
+  useEffect(() => {
+    if (!pending.current || !isLoaded) return
+    grid.current?.goTo(pending.current.date, pending.current.key)
+    pending.current = null
+  }, [month, isLoaded])
 
-    const isCheckbox = e.target instanceof HTMLInputElement && e.target.type === 'checkbox';
-    const ctrlKey = (e as React.MouseEvent).ctrlKey || (e as React.MouseEvent).metaKey;
-    const shiftKey = (e as React.MouseEvent).shiftKey;
+  // "Edit" on the Today page opens this month, at today.
+  const showToday = useRef(() => show({ date: today, key: 'fajrStart' }))
+  useEffect(() => { if (new URLSearchParams(window.location.search).has('today')) showToday.current() }, [])
 
-    // Prevent text selection when using Ctrl or Shift
-    if ((ctrlKey || shiftKey) && !isCheckbox) {
-      (e as React.MouseEvent).preventDefault();
-    }
+  const onActive = useCallback((date: string, key: TimeKey) => setActive(current => (current?.date === date && current.key === key ? current : { date, key })), [])
 
-    const newSelection = new Set(selectedRows);
+  const travel = (step: () => { date: string; key: TimeKey } | null) => {
+    grid.current?.commit()
+    const cell = step()
+    if (cell) show(cell)
+  }
 
-    if (shiftKey && lastSelectedRow !== null && !isCheckbox) {
-      // Shift+Click: Select range from last selected to current (only past dates)
-      const start = Math.min(lastSelectedRow, index);
-      const end = Math.max(lastSelectedRow, index);
-      for (let i = start; i <= end; i++) {
-        if (!isCurrentOrFutureDate(prayerTimes[i].date)) {
-          newSelection.add(i);
-        }
-      }
-    } else if (ctrlKey && !isCheckbox) {
-      // Ctrl+Click: Toggle single selection
-      if (newSelection.has(index)) {
-        newSelection.delete(index);
-      } else {
-        newSelection.add(index);
-      }
-      setLastSelectedRow(index);
-    } else {
-      // Regular click or checkbox: Toggle single
-      if (newSelection.has(index)) {
-        newSelection.delete(index);
-      } else {
-        newSelection.add(index);
-      }
-      setLastSelectedRow(index);
-    }
+  const nextToCheck = () => {
+    const position = (cell: { date: string; key: TimeKey }) => sortable(cell.date) + PRAYER_TIME_KEYS.indexOf(cell.key)
+    show(toCheck.find(cell => active && position(cell) > position(active)) ?? toCheck[0])
+  }
 
-    setSelectedRows(newSelection);
-  };
+  const onPasted = (count: number, skipped: number) => {
+    // What was pasted can be seen; only what couldn't be needs saying.
+    if (skipped > 0) setToast({ type: 'error', message: `Pasted ${plural(count, 'time')}. ${skipped} did not fit in this month, so they were left out.` })
+  }
 
-  const toggleAllRowsSelection = () => {
-    // Only select visible rows that are past dates (not current or future)
-    const selectableRows = prayerTimes
-      .map((row, idx) => {
-        const isVisible = showArchived || !row.archived;
-        const isPast = !isCurrentOrFutureDate(row.date);
-        return (isVisible && isPast) ? idx : -1;
+  const handleSave = async ({ checked = false, force = false } = {}) => {
+    if (saving) return
+    grid.current?.commit()
+    // On a phone, a time is taken when its box loses focus.
+    if (document.activeElement instanceof HTMLElement && document.activeElement.closest('.day-form')) document.activeElement.blur()
+    // A commit just above changes the times without a render, so save on the next one.
+    saveRequest.current = { checked, force }
+    requestSave(count => count + 1)
+  }
+  const saveRequest = useRef<{ checked: boolean; force: boolean } | null>(null)
+  const [saveCount, requestSave] = useState(0)
+
+  const runSave = async ({ checked, force }: { checked: boolean; force: boolean }) => {
+    if (unsavedDates.length === 0) return
+    setToast(null)
+    if (!checked) {
+      const doubtful = [...unsavedDates].sort((a, b) => sortable(a).localeCompare(sortable(b))).flatMap(date => {
+        const messages = hasAnyTime(timesOf(date))
+          ? summarise(problems.get(date) ?? [])
+          : ['every time is blank, so this day will be removed']
+        return messages.length > 0 ? [{ date, messages }] : []
       })
-      .filter(idx => idx !== -1);
-
-    if (selectedRows.size === selectableRows.length && selectableRows.length > 0) {
-      setSelectedRows(new Set());
-    } else {
-      setSelectedRows(new Set(selectableRows));
+      if (doubtful.length > 0) {
+        setDialog({ kind: 'check', problems: doubtful })
+        return
+      }
     }
-  };
-
-  const archiveSelected = () => {
-    if (selectedRows.size === 0) return;
-
-    const updatedRows = [...prayerTimes];
-    selectedRows.forEach(index => {
-      updatedRows[index] = {
-        ...updatedRows[index],
-        archived: true,
-        isModified: true,
-      };
-    });
-
-    setPrayerTimes(updatedRows);
-    setHasChanges(true);
-    setSelectedRows(new Set());
-    setToast({ type: 'success', message: `Archived ${selectedRows.size} row(s)` });
-  };
-
-  const unarchiveSelected = () => {
-    if (selectedRows.size === 0) return;
-
-    const updatedRows = [...prayerTimes];
-    selectedRows.forEach(index => {
-      updatedRows[index] = {
-        ...updatedRows[index],
-        archived: false,
-        isModified: true,
-      };
-    });
-
-    setPrayerTimes(updatedRows);
-    setHasChanges(true);
-    setSelectedRows(new Set());
-    setToast({ type: 'success', message: `Unarchived ${selectedRows.size} row(s)` });
-  };
-
-  const deleteSelected = () => {
-    if (selectedRows.size === 0) return;
-
-    const confirm = window.confirm(`Are you sure you want to delete ${selectedRows.size} row(s)?`);
-    if (!confirm) return;
-
-    const updatedRows = prayerTimes.filter((_, index) => !selectedRows.has(index));
-    setPrayerTimes(updatedRows);
-    setHasChanges(true);
-    setSelectedRows(new Set());
-    setToast({ type: 'success', message: `Deleted ${selectedRows.size} row(s)` });
-  };
-
-  const handleCellPaste = async (rowIndex: number, colKey: ColumnKey, e: React.ClipboardEvent) => {
-    e.preventDefault();
-    const pastedData = e.clipboardData.getData('text');
-    const lines = pastedData.split('\n').map(line => line.trim()).filter(line => line);
-
-    if (lines.length === 0) return;
-
-    const updatedRows = [...prayerTimes];
-
-    if (lines.length === 1) {
-      // Single value - paste into current cell
-      updatedRows[rowIndex] = {
-        ...updatedRows[rowIndex],
-        [colKey]: lines[0],
-        isModified: true,
-        isEdited: true,
-      };
-    } else {
-      // Multiple lines - paste starting from current cell going down
-      lines.forEach((value, offset) => {
-        const targetIdx = rowIndex + offset;
-        if (targetIdx < updatedRows.length) {
-          updatedRows[targetIdx] = {
-            ...updatedRows[targetIdx],
-            [colKey]: value,
-            isModified: true,
-            isEdited: true,
-          };
-        }
-      });
-    }
-
-    setPrayerTimes(updatedRows);
-    setHasChanges(true);
-    setToast({ type: 'success', message: `Pasted ${lines.length} value(s)` });
-  };
-
-  const addNewRow = () => {
-    const lastRow = prayerTimes[prayerTimes.length - 1];
-    let newDate = "";
-
-    if (lastRow) {
-      const [day, month, year] = lastRow.date.split("/").map(Number);
-      const nextDate = new Date(year, month - 1, day + 1);
-      const newDay = String(nextDate.getDate()).padStart(2, "0");
-      const newMonth = String(nextDate.getMonth() + 1).padStart(2, "0");
-      const newYear = String(nextDate.getFullYear());
-      newDate = `${newDay}/${newMonth}/${newYear}`;
-    } else {
-      newDate = `01/01/${selectedYear}`;
-    }
-
-    const newRow: PrayerTimeRow = {
-      date: newDate,
-      fajrStart: "",
-      fajrJamaat: "",
-      sunrise: "",
-      dhuhrStart: "",
-      dhuhrJamaat: "",
-      asrStart: "",
-      asrJamaat: "",
-      maghrib: "",
-      ishaStart: "",
-      ishaJamaat: "",
-      isModified: true,
-      archived: false,
-    };
-
-    setPrayerTimes([...prayerTimes, newRow]);
-    setHasChanges(true);
-  };
-
-  /** Saves, or first asks about problems in the rows edited since the last save. */
-  const handleSave = async ({ exit = false, confirmed = false } = {}): Promise<boolean> => {
-    const edited = prayerTimes.filter(row => row.isEdited && hasAnyTime(row));
-    const badDate = edited.find(row => !isRealDateKey(row.date));
-    if (badDate) {
-      setToast({ type: 'error', message: `"${badDate.date}" is not a date. Use DD/MM/YYYY, then save again.` });
-      return false;
-    }
-    const problems = edited
-      .map(row => ({ date: row.date, messages: (problemsByRow.get(row) ?? []).map(problem => problem.message) }))
-      .filter(({ messages }) => messages.length > 0);
-    if (problems.length > 0 && !confirmed) {
-      setSaveCheck({ problems, exit });
-      return false;
-    }
-
-    setSaving(true);
-    setError(null);
+    setSaving(true)
     try {
-      // Filter out empty rows (rows with no prayer time data)
-      const nonEmptyRows = prayerTimes.filter(row =>
-        row.fajrStart || row.fajrJamaat || row.sunrise ||
-        row.dhuhrStart || row.dhuhrJamaat || row.asrStart ||
-        row.asrJamaat || row.maghrib || row.ishaStart || row.ishaJamaat
-      );
-
-      const dataToSave = nonEmptyRows.map((row) => ({
-        date: row.date,
-        times: {
-          fajrStart: row.fajrStart,
-          fajrJamaat: row.fajrJamaat,
-          sunrise: row.sunrise,
-          dhuhrStart: row.dhuhrStart,
-          dhuhrJamaat: row.dhuhrJamaat,
-          asrStart: row.asrStart,
-          asrJamaat: row.asrJamaat,
-          maghrib: row.maghrib,
-          ishaStart: row.ishaStart,
-          ishaJamaat: row.ishaJamaat,
-          archived: row.archived, // Include archived status
-        } as any, // Use 'any' since RawPrayerTimes doesn't include archived
-      }));
-
-      await batchSavePrayerTimes(dataToSave);
-      setHasChanges(false);
-      setToast({ type: 'success', message: 'Changes saved successfully!' });
-
-      await loadPrayerTimesForYear();
-      return true;
-    } catch (err) {
-      console.error("Error saving prayer times:", err);
-      setToast({ type: 'error', message: 'Failed to save prayer times' });
-      return false;
+      const { conflicts, days: count } = await save(force)
+      if (conflicts.length > 0) setDialog({ kind: 'conflicts', conflicts })
+      else setToast({ type: 'success', message: count > 0 ? `Saved ${plural(count, 'day')}` : 'These times were already saved' })
+    } catch (error) {
+      console.error('Error saving prayer times:', error)
+      setToast({ type: 'error', message: 'The times could not be saved. They are kept here; check your connection and try again.' })
     } finally {
-      setSaving(false);
+      setSaving(false)
     }
-  };
+  }
+  useEffect(() => {
+    const request = saveRequest.current
+    saveRequest.current = null
+    if (request) void runSave(request)
+  }, [saveCount]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleSaveAndExit = async () => {
-    if (await handleSave({ exit: true })) router.push("/admin/dashboard");
-  };
-
-  const handleSaveAnyway = async () => {
-    const exit = saveCheck?.exit;
-    setSaveCheck(null);
-    if (await handleSave({ confirmed: true }) && exit) router.push("/admin/dashboard");
-  };
-
-  const handleExit = () => {
-    if (hasChanges) {
-      setExitModalOpen(true);
-    } else {
-      router.push("/admin/dashboard");
+  const latestSave = useRef(handleSave)
+  useEffect(() => { latestSave.current = handleSave })
+  const hasDialog = dialog !== null
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 's') return
+      event.preventDefault()
+      if (!hasDialog) void latestSave.current()
     }
-  };
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [hasDialog])
 
-  const handleExitWithoutSaving = () => {
-    setExitModalOpen(false);
-    router.push("/admin/dashboard");
-  };
-
-  const handleSaveAndExitFromModal = async () => {
-    setExitModalOpen(false);
-    await handleSaveAndExit();
-  };
-
-  const isFriday = (dateStr: string): boolean => {
-    try {
-      const [day, month, year] = dateStr.split("/").map(Number);
-      const date = new Date(year, month - 1, day);
-      return date.getDay() === 5; // Friday is 5
-    } catch {
-      return false;
-    }
-  };
-
-  const isFirstOfMonth = (dateStr: string): boolean => {
-    try {
-      const [day] = dateStr.split("/");
-      return day === "01";
-    } catch {
-      return false;
-    }
-  };
-
-  const isCurrentOrFutureDate = (dateStr: string): boolean => {
-    try {
-      const [day, month, year] = dateStr.split("/").map(Number);
-      const rowDate = new Date(year, month - 1, day);
-      const today = new Date();
-      today.setHours(0, 0, 0, 0); // Reset time to start of day
-      return rowDate >= today;
-    } catch {
-      return false;
-    }
-  };
-
-  const currentYear = new Date().getFullYear();
-  const years = Array.from({ length: 5 }, (_, i) => currentYear - 2 + i);
-
-  const visibleRows = prayerTimes.filter(row => showArchived || !row.archived);
-  const archivedCount = prayerTimes.filter(row => row.archived).length;
+  const activeDate = active && monthOfDate(active.date) === month ? active.date : days.find(day => day.isToday)?.date ?? days[0].date
+  const activeProblem = active && isLoaded && monthOfDate(active.date) === month ? problemOf(active.date, active.key) : undefined
+  const activeEdit = active ? edits[active.date]?.[active.key] : undefined
+  const previousTime = (key: TimeKey) => [...monthDates(shiftMonth(month, -1))].reverse().map(date => valueOf(date, key)).find(Boolean) ?? ''
+  const closeDialog = () => setDialog(null)
+  const openDialog = (next: Dialog) => { setToast(null); setDialog(next) }
 
   return (
-    <div>
-      <NavBar />
-
+    <>
       <main id="admin-main" tabIndex={-1} className="admin-main admin-editor">
-        {/* Header */}
-        <div className="mb-6">
-          <div className="admin-page-heading">
-            <div>
-              <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">
-                Timetable data
-              </p>
-              <h1>
-                Prayer times editor
-              </h1>
-              <p>Review the timetable, edit a time, or paste a column from your spreadsheet.</p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-2 text-[var(--text-color)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={showArchived}
-                  onChange={(e) => setShowArchived(e.target.checked)}
-                  className="w-4 h-4"
-                />
-                <span>Show Archived ({archivedCount})</span>
-              </label>
-
-              <div className="flex gap-2 items-center">
-                <label htmlFor="prayer-editor-year" className="text-[var(--text-color)] font-medium">Year:</label>
-                <select
-                  id="prayer-editor-year"
-                  value={selectedYear}
-                  disabled={saving || loading || hasChanges}
-                  onChange={(e) => setSelectedYear(e.target.value)}
-                  className="rounded-lg border border-[var(--secondary-color)] bg-[var(--background-end)] px-3 py-2 text-[var(--text-color)] focus:border-[var(--accent-color)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-color)]/30"
-                >
-                  {years.map((year) => (
-                    <option key={year} value={year}>
-                      {year}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <button
-                onClick={addNewRow}
-                disabled={saving || loading}
-                className="aero-button aero-button-secondary"
-              >
-                + Add Row
-              </button>
-
-              <button
-                onClick={() => handleSave()}
-                disabled={saving || !hasChanges}
-                aria-label={saving ? "Saving..." : "Save"}
-                className="aero-button"
-              >
-                {saving ? "Saving..." : "Save"}
-              </button>
-
-              <button
-                onClick={handleExit}
-                disabled={saving}
-                aria-label="Back"
-                className="aero-button aero-button-secondary"
-              >
-                Back
-              </button>
-            </div>
+        <div className="editor-heading">
+          <h1>{monthName(month)}</h1>
+          <div className="editor-tools">
+            <button type="button" onClick={() => travel(undo)} aria-label="Undo" title="Undo (Ctrl+Z)"><Undo2 size={18} aria-hidden="true" /></button>
+            <button type="button" onClick={() => travel(redo)} aria-label="Redo" title="Redo (Ctrl+Y)"><Redo2 size={18} aria-hidden="true" /></button>
+            <button type="button" disabled={!isLoaded} onClick={() => openDialog({ kind: 'jamaat' })}><Wand2 size={17} aria-hidden="true" /> Fill jama&apos;at</button>
+            <button type="button" disabled={!isLoaded} onClick={() => openDialog({ kind: 'sheet' })}><FileSpreadsheet size={17} aria-hidden="true" /> Google Sheet</button>
+            <button type="button" className="aero-button" disabled={saving || unsavedDates.length === 0} title="Save (Ctrl+S)" onClick={() => handleSave()}>
+              <Save size={17} aria-hidden="true" /> {saving ? 'Saving...' : unsavedDates.length > 0 ? `Save (${plural(unsavedDates.length, 'day')})` : 'Saved'}
+            </button>
           </div>
-
-          {/* Selection Actions */}
-          {selectedRows.size > 0 && (
-            <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-blue-300 bg-blue-100 p-3 dark:border-blue-700 dark:bg-blue-900/20">
-              <span className="text-[var(--text-color)] font-medium">
-                {selectedRows.size} row(s) selected
-              </span>
-              <button
-                onClick={archiveSelected}
-                className="px-3 py-1.5 bg-amber-600 text-white hover:bg-amber-700 transition-colors text-sm font-medium"
-              >
-                Archive Selected
-              </button>
-              <button
-                onClick={unarchiveSelected}
-                className="px-3 py-1.5 bg-green-600 text-white hover:bg-green-700 transition-colors text-sm font-medium"
-              >
-                Unarchive Selected
-              </button>
-              <button
-                onClick={deleteSelected}
-                className="px-3 py-1.5 bg-red-600 text-white hover:bg-red-700 transition-colors text-sm font-medium"
-              >
-                Delete Selected
-              </button>
-              <button
-                onClick={() => setSelectedRows(new Set())}
-                className="px-3 py-1.5 text-sm font-medium text-white transition-colors bg-gray-500 rounded-lg hover:bg-gray-600 sm:ml-auto"
-              >
-                Clear Selection
-              </button>
-            </div>
-          )}
-
-          {error && (
-            <div className="mb-4 rounded-lg border border-red-400 bg-red-100 p-3 text-red-700">
-              {error}
-            </div>
-          )}
         </div>
 
-        {/* Table Container */}
-        <p className="admin-editor-note" role="status">{hasChanges ? 'You have unsaved changes. Save before switching years.' : 'Changes are only published when you save.'} Select past dates to archive or delete them. Scroll across the table to see every prayer.</p>
-        {!loading && problemDates > 0 && (
-          <p className="admin-editor-note" role="status">
-            {problemDates === 1 ? '1 date has' : `${problemDates} dates have`} a missing or doubtful time, marked in red. Point at a red box to see why.
+        <nav className="month-tabs" aria-label="Month">
+          <button type="button" onClick={() => setMonth(shiftMonth(month, -12))} aria-label={`Go to ${year - 1}`}><ChevronLeft size={18} aria-hidden="true" /></button>
+          <strong>{year}</strong>
+          <button type="button" onClick={() => setMonth(shiftMonth(month, 12))} aria-label={`Go to ${year + 1}`}><ChevronRight size={18} aria-hidden="true" /></button>
+          <div>
+            {MONTH_NAMES.map((name, index) => {
+              const item = `${year}-${String(index + 1).padStart(2, '0')}`
+              const unsaved = unsavedMonths.has(item)
+              const mark = missingDays[item]
+              const state = !mark ? '' : mark.missing === 0 ? ', complete' : mark.isEmpty ? ', empty' : `, ${plural(mark.missing, 'day')} to fill in`
+              return (
+                <button key={item} type="button" aria-current={index + 1 === monthNumber ? 'true' : undefined} data-unsaved={unsaved || undefined}
+                  aria-label={`${monthName(item)}${state}${unsaved ? ', unsaved changes' : ''}`} onClick={() => setMonth(item)}>
+                  <span>{name}{mark && <small>{mark.missing === 0 ? '✓' : mark.isEmpty ? '–' : mark.missing}</small>}</span>
+                </button>
+              )
+            })}
+          </div>
+        </nav>
+
+        {restoredDays > 0 && unsavedDates.length > 0 && (
+          <p className="editor-restored" role="status">
+            {plural(unsavedDates.length, 'day')} you had not saved {unsavedDates.length === 1 ? 'is' : 'are'} back, from last time ({[...unsavedMonths].sort().map(monthName).join(', ')}).
+            <button type="button" onClick={() => setDialog({ kind: 'discard' })}>Discard</button>
           </p>
         )}
-        <div className="aero-panel admin-editor-table">
-          {loading ? (
-            <div className="flex items-center justify-center h-96">
-              <div className="text-[var(--text-color)] text-lg">Loading prayer times...</div>
-            </div>
-          ) : visibleRows.length === 0 ? (
-            <div className="flex items-center justify-center h-96">
-              <div className="text-[var(--text-color)] text-lg">
-                {archivedCount > 0 && !showArchived
-                  ? "All entries are archived. Enable 'Show Archived' to see them."
-                  : "No prayer times found. Click 'Add Row' to create entries."}
-              </div>
-            </div>
-          ) : (
-            <div className="max-h-[calc(100vh-360px)] overflow-auto custom-scrollbar lg:max-h-[calc(100vh-280px)]">
-              <table className="w-full border-collapse" aria-label="Editable prayer timetable">
-                <thead className="sticky top-0 z-10">
-                  <tr>
-                    <th className="px-4 py-3 text-center font-bold border border-[var(--secondary-color)] w-12">
-                      <input
-                        type="checkbox"
-                        aria-label="Select all past dates"
-                        checked={selectedRows.size === visibleRows.length && visibleRows.length > 0}
-                        onChange={toggleAllRowsSelection}
-                        className="w-4 h-4 cursor-pointer"
-                      />
-                    </th>
-                    {[
-                      { key: 'date', label: 'Date', width: 'min-w-[120px]' },
-                      { key: 'fajrStart', label: 'Fajr', width: 'min-w-[80px]' },
-                      { key: 'fajrJamaat', label: 'Fajr-Jamaat', width: 'min-w-[100px]' },
-                      { key: 'sunrise', label: 'Sunrise', width: 'min-w-[80px]' },
-                      { key: 'dhuhrStart', label: 'Dhuhr', width: 'min-w-[80px]' },
-                      { key: 'dhuhrJamaat', label: 'Dhuhr-Jamaat', width: 'min-w-[110px]' },
-                      { key: 'asrStart', label: 'Asr', width: 'min-w-[80px]' },
-                      { key: 'asrJamaat', label: 'Asr-Jamaat', width: 'min-w-[100px]' },
-                      { key: 'maghrib', label: 'Maghrib', width: 'min-w-[80px]' },
-                      { key: 'ishaStart', label: 'Isha', width: 'min-w-[80px]' },
-                      { key: 'ishaJamaat', label: 'Isha-Jamaat', width: 'min-w-[100px]' },
-                    ].map(({ key, label, width }) => (
-                      <th
-                        key={key}
-                        className={`px-4 py-3 text-left font-bold border border-[var(--secondary-color)] ${width}`}
-                      >
-                        {label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleRows.map((row) => {
-                    const actualIndex = prayerTimes.indexOf(row);
-                    const isSelected = selectedRows.has(actualIndex);
-                    const isFri = isFriday(row.date);
-                    const isFirst = isFirstOfMonth(row.date);
-                    const isFutureDate = isCurrentOrFutureDate(row.date);
 
-                    return (
-                      <tr
-                        key={actualIndex}
-                        onClick={(e) => {
-                          if ((e.target as HTMLElement).tagName !== 'INPUT') {
-                            toggleRowSelection(actualIndex, e);
-                          }
-                        }}
-                        className={`${isFutureDate ? 'cursor-default' : 'cursor-pointer'} select-none ${
-                          isSelected
-                            ? "bg-blue-100 dark:bg-blue-900/30 border-2 border-blue-500"
-                            : isFri
-                            ? "bg-green-100 dark:bg-green-900/20"
-                            : isFirst
-                            ? "bg-yellow-100 dark:bg-yellow-900/20"
-                            : row.archived
-                            ? "bg-gray-200 dark:bg-gray-800 opacity-60"
-                            : row.isModified
-                            ? "bg-yellow-50 dark:bg-yellow-900/20"
-                            : "bg-[var(--background-end)]"
-                        } hover:bg-[var(--background-start)] transition-colors`}
-                      >
-                        <td className="px-4 py-2 border border-[var(--secondary-color)] text-center">
-                          <input
-                            type="checkbox"
-                            aria-label={`Select ${row.date}`}
-                            checked={isSelected}
-                            onChange={(e) => toggleRowSelection(actualIndex, e)}
-                            disabled={isFutureDate}
-                            className="w-4 h-4 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-                          />
-                        </td>
-                        {COLUMN_KEYS.map((colKey) => {
-                          const problem = colKey === 'date'
-                            ? (row.isEdited && !isRealDateKey(row.date) ? 'Not a date (use DD/MM/YYYY)' : '')
-                            : (problemsByRow.get(row) ?? []).filter(({ fields }) => fields.includes(colKey)).map(({ message }) => message).join('; ');
-                          return (
-                          <td
-                            key={colKey}
-                            data-problem={problem ? true : undefined}
-                            className="px-4 py-2 border border-[var(--secondary-color)]"
-                          >
-                            <input
-                              type="text"
-                              aria-label={`${colKey} for ${row.date}`}
-                              aria-invalid={problem ? true : undefined}
-                              title={problem || undefined}
-                              disabled={saving}
-                              value={row[colKey]}
-                              onChange={(e) => handleCellChange(actualIndex, colKey, e.target.value)}
-                              onPaste={(e) => handleCellPaste(actualIndex, colKey, e)}
-                              className="w-full px-2 py-1 bg-transparent text-[var(--text-color)] focus:outline-none focus:border-2 focus:border-[var(--accent-color)] border border-transparent"
-                              placeholder={colKey === 'date' ? 'DD/MM/YYYY' : 'HH:MM'}
-                            />
-                          </td>
-                          );
-                        })}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+        {isLoaded ? (
+          isPhone ? (
+            <DayForm days={days} date={activeDate} onDate={date => setActive({ date, key: 'fajrStart' })} valueOf={valueOf} isUnsaved={isUnsaved} problemOf={problemOf} onChange={change} />
+          ) : (
+            <TimesGrid key={month} ref={grid} days={days} valueOf={valueOf} isUnsaved={isUnsaved} problemOf={problemOf} onChange={change} onPasted={onPasted}
+              onUndo={() => travel(undo)} onRedo={() => travel(redo)} onActive={onActive} />
+          )
+        ) : failedMonth === month ? (
+          <div className="admin-empty" role="alert">
+            <strong>{monthName(month)} could not be loaded</strong>
+            Check your connection.
+            <div className="mt-4"><button type="button" className="aero-button aero-button-secondary" onClick={() => void load()}>Try again</button></div>
+          </div>
+        ) : (
+          <div className="admin-loading" role="status">Loading {monthName(month)}...</div>
+        )}
+
+        {isLoaded && (
+          <div className="editor-status">
+            {!isPhone && (
+              <p role="status" data-problem={activeProblem ? true : undefined}>
+                {activeProblem ?? (activeEdit ? `Not saved yet. ${activeEdit.base ? `Was ${activeEdit.base}.` : 'Was empty.'}` : 'Type 630 for 6:30. In Asr, Maghrib and Isha, 815 becomes 20:15.')}
+              </p>
+            )}
+            {toCheck.length > 0 && <button type="button" onClick={nextToCheck}>{plural(toCheck.length, 'time')} to check: show next</button>}
+          </div>
+        )}
+        {!isPhone && (
+          <details className="editor-keys">
+            <summary>Keyboard shortcuts</summary>
+            <dl>
+              <div><dt>Arrows, Tab, Enter</dt><dd>Move. After Tabs, Enter starts the next row</dd></div>
+              <div><dt>F2 or double-click</dt><dd>Edit part of a time. Esc cancels</dd></div>
+              <div><dt>Shift + arrows, or drag</dt><dd>Select several</dd></div>
+              <div><dt>Ctrl + C, X, V</dt><dd>Copy, cut and paste, also with Excel and Google Sheets</dd></div>
+              <div><dt>Ctrl + D, or drag the corner</dt><dd>Fill down</dd></div>
+              <div><dt>Ctrl + Enter</dt><dd>Put one time in every selected cell</dd></div>
+              <div><dt>Ctrl + Z, Ctrl + Y</dt><dd>Undo and redo</dd></div>
+              <div><dt>Ctrl + arrows, Home, End</dt><dd>Jump to the edge</dd></div>
+              <div><dt>Ctrl + S</dt><dd>Save</dd></div>
+              <div><dt>Esc, then Tab</dt><dd>Leave the table</dd></div>
+            </dl>
+            <p>On a Mac, use Cmd instead of Ctrl.</p>
+          </details>
+        )}
       </main>
 
-      <AdminDialog open={exitModalOpen} onClose={() => setExitModalOpen(false)} title="Unsaved changes" busy={saving}
-        description="Save your changes before returning to the dashboard, or discard them to leave the published timetable unchanged.">
-        <div className="flex flex-col gap-3">
-          <button onClick={handleSaveAndExitFromModal} disabled={saving} className="aero-button">Save Changes &amp; Exit</button>
-          <button onClick={handleExitWithoutSaving} disabled={saving} className="admin-danger-button">Discard Changes &amp; Exit</button>
-          <button data-autofocus onClick={() => setExitModalOpen(false)} disabled={saving} className="aero-button aero-button-secondary">Continue editing</button>
-        </div>
-      </AdminDialog>
-
-      <AdminDialog open={saveCheck !== null} onClose={() => setSaveCheck(null)} title="Check these times" busy={saving}
-        description="The display and website leave out any missing time. You can save now and fix these later.">
-        <ul className="admin-problem-list">
-          {saveCheck?.problems.slice(0, MAX_LISTED_PROBLEMS).map(({ date, messages }, index) => <li key={`${date}-${index}`}>{date}: {messages.join('; ')}</li>)}
-          {saveCheck && saveCheck.problems.length > MAX_LISTED_PROBLEMS && <li>and {saveCheck.problems.length - MAX_LISTED_PROBLEMS} more dates</li>}
-        </ul>
-        <div className="mt-6 flex flex-col gap-3">
-          <button data-autofocus onClick={() => setSaveCheck(null)} disabled={saving} className="aero-button">Go back and fix</button>
-          <button onClick={handleSaveAnyway} disabled={saving} className="aero-button aero-button-secondary">Save anyway</button>
-        </div>
-      </AdminDialog>
-
-      {/* Toast Notification */}
-      {toast && (
-        <Notification
-          type={toast.type}
-          message={toast.message}
-          onDone={() => setToast(null)}
-        />
+      {dialog?.kind === 'jamaat' && (
+        <AdminDialog open onClose={closeDialog} title={`Fill jama'at times for ${monthName(month)}`} description="Empty columns start with last month's time. You can undo this.">
+          <FillJamaat dates={days.map(day => day.date)} valueOf={valueOf} previousTime={previousTime} onCancel={closeDialog}
+            onFill={(changes: CellChange[], daysWithoutStart) => {
+              const count = change(changes)
+              closeDialog()
+              if (daysWithoutStart > 0) setToast({ type: 'error', message: `Filled ${plural(count, 'time')}. ${plural(daysWithoutStart, 'day')} had no start time to work from, so some were left empty.` })
+              else if (count === 0) setToast({ type: 'success', message: 'Those times were already there' })
+            }} />
+        </AdminDialog>
       )}
-
-      {/* Custom Scrollbar Styles */}
-      <style jsx global>{`
-        .custom-scrollbar::-webkit-scrollbar {
-          width: 12px;
-          height: 12px;
-        }
-
-        .custom-scrollbar::-webkit-scrollbar-track {
-          background: var(--background-start);
-          border-left: 1px solid var(--secondary-color);
-        }
-
-        .custom-scrollbar::-webkit-scrollbar-thumb {
-          background: var(--accent-color);
-          border: 2px solid var(--background-start);
-        }
-
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-          background: var(--text-color);
-        }
-
-        .custom-scrollbar::-webkit-scrollbar-corner {
-          background: var(--background-start);
-        }
-
-        /* Firefox scrollbar */
-        .custom-scrollbar {
-          scrollbar-width: thin;
-          scrollbar-color: var(--accent-color) var(--background-start);
-        }
-      `}</style>
-    </div>
-  );
+      {dialog?.kind === 'sheet' && (
+        <AdminDialog open onClose={closeDialog} title="Bring in times from the Google Sheet">
+          <SheetImport month={month} firstMonth={monthOfDate(today)} monthName={monthName} loadMonths={loadMonths} valueOf={valueOf} onCancel={closeDialog}
+            onImport={changes => {
+              const count = change(changes)
+              closeDialog()
+              setMonth(monthOfDate(changes[0].date))
+              setToast({ type: 'success', message: `Brought in ${plural(count, 'time')}. Check them, then press Save.` })
+            }} />
+        </AdminDialog>
+      )}
+      {dialog?.kind === 'discard' && (
+        <AdminDialog open onClose={closeDialog} title="Discard unsaved times?" description={`Your changes to ${plural(unsavedDates.length, 'day')} will be lost. The saved times stay as they are.`}>
+          <div className="flex flex-wrap justify-end gap-3">
+            <button type="button" data-autofocus className="aero-button aero-button-secondary" onClick={closeDialog}>Keep them</button>
+            <button type="button" className="admin-danger-button" onClick={() => { discard(); closeDialog() }}>Discard</button>
+          </div>
+        </AdminDialog>
+      )}
+      {dialog?.kind === 'check' && (
+        <AdminDialog open onClose={closeDialog} title="Check these times" description="Times that are missing or unreadable are left off the website and display.">
+          <ul className="admin-problem-list">
+            {dialog.problems.slice(0, MAX_LISTED).map(({ date, messages }) => <li key={date}>{format(date, { weekday: 'short', day: 'numeric', month: 'long' })}: {messages.join('; ')}</li>)}
+            {dialog.problems.length > MAX_LISTED && <li>and {plural(dialog.problems.length - MAX_LISTED, 'more day')}</li>}
+          </ul>
+          <div className="mt-6 flex flex-wrap justify-end gap-3">
+            <button type="button" data-autofocus className="aero-button aero-button-secondary" onClick={closeDialog}>Go back and fix</button>
+            <button type="button" className="aero-button" onClick={() => { closeDialog(); void handleSave({ checked: true }) }}>Save anyway</button>
+          </div>
+        </AdminDialog>
+      )}
+      {dialog?.kind === 'conflicts' && (
+        <AdminDialog open onClose={closeDialog} title="Someone else changed these times" description="They were changed after you opened this page. Nothing has been saved yet.">
+          <ul className="admin-problem-list">
+            {dialog.conflicts.slice(0, MAX_LISTED).map(({ date, key, mine, theirs }) => (
+              <li key={`${date}-${key}`}>{format(date, { day: 'numeric', month: 'long' })}, {TIME_LABELS[key]}: yours {mine || 'blank'}, theirs {theirs || 'blank'}</li>
+            ))}
+            {dialog.conflicts.length > MAX_LISTED && <li>and {plural(dialog.conflicts.length - MAX_LISTED, 'more time')}</li>}
+          </ul>
+          <div className="mt-6 flex flex-wrap justify-end gap-3">
+            <button type="button" className="aero-button aero-button-secondary" onClick={() => {
+              change(dialog.conflicts.map(({ date, key }) => ({ date, key, value: savedValue(date, key) })))
+              closeDialog()
+              void handleSave({ checked: true })
+            }}>Keep theirs</button>
+            <button type="button" className="aero-button" onClick={() => { closeDialog(); void handleSave({ checked: true, force: true }) }}>Use mine</button>
+          </div>
+        </AdminDialog>
+      )}
+      {toast && <Notification type={toast.type} message={toast.message} onDone={() => setToast(null)} />}
+    </>
+  )
 }
