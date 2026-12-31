@@ -313,21 +313,24 @@ export default function Rotator() {
 
       if (isArabic) {
         // Split into words for Arabic
-        const words = content.trim().split(/\s+/);
-        words.forEach((word, i) => {
+        content.trim().split(/(\s+)/).forEach(word => {
+          // Spaces and line breaks stay as text, so words don't run together.
+          if (!word.trim()) {
+            element.appendChild(document.createTextNode(word));
+            return;
+          }
           const span = document.createElement('span');
           span.textContent = word;
           span.style.display = 'inline-block';
           span.style.opacity = '0';
           element.appendChild(span);
-          if (i < words.length - 1) element.appendChild(document.createTextNode(' '));
         });
       } else {
         // Split into characters for English
         const chars = content.split('');
         chars.forEach((char) => {
-          if (char === ' ') {
-            element.appendChild(document.createTextNode(' '));
+          if (!char.trim()) {
+            element.appendChild(document.createTextNode(char));
           } else {
             const span = document.createElement('span');
             span.textContent = char;
@@ -494,25 +497,27 @@ export default function Rotator() {
       : msg.sourceType === 'hadith'
       ? msg.hadith?.englishText
       : msg.other?.englishText;
+    // Announcements keep their line breaks, and use the full width in a single language.
+    const whiteSpace = msg.sourceType === 'other' ? 'pre-line' : undefined;
 
     return (
       <>
         <div className="flex-1 flex items-start justify-between gap-8 overflow-hidden">
-          <div
+          {arabicText && <div
             ref={arabicTextRef}
             className="flex-1 arabic-text rtl"
             dir="rtl"
-            style={{ fontSize: 'var(--rotator-text-size)', color: 'var(--text-color)' }}
+            style={{ fontSize: 'var(--rotator-text-size)', color: 'var(--text-color)', whiteSpace }}
           >
             {arabicText}
-          </div>
-          <div
+          </div>}
+          {englishText && <div
             ref={englishTextRef}
             className="flex-1"
-            style={{ fontSize: 'var(--rotator-text-size)', color: 'var(--text-color)' }}
+            style={{ fontSize: 'var(--rotator-text-size)', color: 'var(--text-color)', whiteSpace }}
           >
             {englishText}
-          </div>
+          </div>}
         </div>
         <Footer message={msg} />
       </>

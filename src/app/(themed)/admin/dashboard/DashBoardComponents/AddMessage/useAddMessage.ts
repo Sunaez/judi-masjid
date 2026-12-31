@@ -1,20 +1,27 @@
 // src/app/(themed)/admin/dashboard/DashBoardComponents/AddMessage/useAddMessage.ts
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import {
+  ConditionData,
   ConditionType,
   SourceType,
   TimeEntry,
   PrayerEntry,
-  SurahInfo,
-  VerseRecord,
   weatherGroups,
 } from './types';
 import { saveMessageWithConditions } from './firebaseService';
 
-export function useAddMessage(
-  allVerses: VerseRecord[],
-  surahList: SurahInfo[],
-) {
+/** What a condition still needs, or null if it is ready to save. */
+function conditionProblem(condition: ConditionData): string | null {
+  if (condition.type === 'normal' || condition.entries.length > 0) return null;
+  switch (condition.type) {
+    case 'time': return 'Choose a start and end time, then press Add next to them.';
+    case 'prayer': return 'Choose a prayer, then press Save condition.';
+    case 'weather': return 'Choose the weather, then press Add next to it.';
+    case 'day': return 'Choose at least one day.';
+  }
+}
+
+export function useAddMessage() {
   // ── Source & text fields ─────────────────────────────────────────────
   const [sourceType, setSourceType] = useState<SourceType>('quran');
   const [surah, setSurah] = useState<string>('');
@@ -131,22 +138,8 @@ export function useAddMessage(
     ));
   }
 
-  // ── Auto-fill verse text when ayah range changes ───────────────────────
-  useEffect(() => {
-    if (!surah || typeof startAyah !== 'number' || typeof endAyah !== 'number') return;
-    const from = startAyah, to = endAyah >= from ? endAyah : from;
-    const slice = allVerses
-      .filter(v => v.surah_no === surah)
-      .filter(v => {
-        const ay = Number(v.ayah_no_surah);
-        return ay >= from && ay <= to;
-      });
-    setArabicText(slice.map(v => v.ayah_ar).join(' '));
-    setEnglishText(slice.map(v => v.ayah_en).join(' '));
-  }, [surah, startAyah, endAyah, allVerses]);
-
   // ── Build the typed ConditionData array ───────────────────────────────
-  function buildConditions() {
+  function buildConditions(): ConditionData[] {
     return conditions.map((cond, i) => {
       switch (cond) {
         case 'normal':
@@ -165,6 +158,7 @@ export function useAddMessage(
 
   // ── Save to Firestore ─────────────────────────────────────────────────
   async function handleSave() {
+    if (!arabicText.trim() && !englishText.trim()) throw new Error('Add the message text first.');
     const base: any = { sourceType };
     if (sourceType === 'quran') {
       base.quran = { surah, startAyah, endAyah, arabicText, englishText };
@@ -180,6 +174,8 @@ export function useAddMessage(
       base.other = { arabicText, englishText };
     }
     const conditionDocs = buildConditions();
+    const problem = conditionDocs.map(conditionProblem).find(Boolean);
+    if (problem) throw new Error(problem);
     await saveMessageWithConditions(base, conditionDocs);
   }
 
@@ -200,6 +196,5 @@ export function useAddMessage(
     weatherEntries, newWeathers, setNewWeathers, addWeather, removeWeather,
     dateEntries, toggleDate,
     handleSave,
-    allVerses, surahList,
   };
 }

@@ -453,7 +453,7 @@ export default function Display({
                       <strong>Surah:</strong> {msg.data.quran.surah}
                     </p>
                     <p className="text-[var(--text-color)]">
-                      <strong>Ayahs:</strong> {msg.data.quran.startAyah}–{msg.data.quran.endAyah}
+                      <strong>Ayahs:</strong> {msg.data.quran.startAyah}{msg.data.quran.endAyah > msg.data.quran.startAyah ? `–${msg.data.quran.endAyah}` : ''}
                     </p>
                     <p
                       ref={(el) => setTextRef(msg.id, 'arabic', el)}
@@ -500,14 +500,14 @@ export default function Display({
                   <div className="space-y-2">
                     <p
                       ref={(el) => setTextRef(msg.id, 'english', el)}
-                      className="text-[var(--text-color)] italic"
+                      className="whitespace-pre-line text-[var(--text-color)] italic"
                     >
                       {msg.data.other.englishText}
                     </p>
                     {msg.data.other.arabicText && (
                       <p
                         ref={(el) => setTextRef(msg.id, 'arabic', el)}
-                        className="font-arabic text-right text-lg leading-relaxed"
+                        className="whitespace-pre-line font-arabic text-right text-lg leading-relaxed"
                       >
                         {msg.data.other.arabicText}
                       </p>

@@ -3,7 +3,10 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { getPrayerTimesByMonth, batchSavePrayerTimes } from "@/lib/firebase/prayerTimes";
-import { findTimeProblems, hasAnyTime, isRealDateKey, type DateProblems } from "@/lib/prayerTimeChecks";
+import { mosqueDateKey } from "@/lib/mosqueClock";
+import { PRAYER_TIME_KEYS } from "@/lib/normalizePrayerTimes";
+import { findTimeProblems, hasAnyTime, type DateProblems } from "@/lib/prayerTimeChecks";
+import { blankDates, nextDateKey, planPaste } from "@/lib/timetableGrid";
 import NavBar from "../../AdminComponents/NavBar";
 import Notification from "../DashBoardComponents/Notification";
 import AdminDialog from "../../AdminComponents/AdminDialog";
@@ -21,19 +24,25 @@ interface PrayerTimeRow {
   ishaStart: string;
   ishaJamaat: string;
   isModified?: boolean;
-  // A time or date was typed or pasted (not just archived), so check it before saving.
+  // A time was typed or pasted (not just archived), so check it before saving.
   isEdited?: boolean;
+  // Already in the database, so clearing or deleting it has to remove it there.
+  isStored?: boolean;
   archived?: boolean;
 }
 
-type ColumnKey = keyof Omit<PrayerTimeRow, 'isModified' | 'isEdited' | 'archived'>;
+type ColumnKey = keyof Omit<PrayerTimeRow, 'isModified' | 'isEdited' | 'isStored' | 'archived'>;
+type TimeKey = Exclude<ColumnKey, 'date'>;
 
-const COLUMN_KEYS: ColumnKey[] = [
-  'date', 'fajrStart', 'fajrJamaat', 'sunrise', 'dhuhrStart',
-  'dhuhrJamaat', 'asrStart', 'asrJamaat', 'maghrib', 'ishaStart', 'ishaJamaat'
-];
+const TIME_KEYS: TimeKey[] = PRAYER_TIME_KEYS;
 
 const MAX_LISTED_PROBLEMS = 10;
+
+const sortableDate = (date: string) => date.split('/').reverse().join('');
+const blankRow = (date: string): PrayerTimeRow => ({
+  date, fajrStart: "", fajrJamaat: "", sunrise: "", dhuhrStart: "", dhuhrJamaat: "", asrStart: "",
+  asrJamaat: "", maghrib: "", ishaStart: "", ishaJamaat: "", archived: false,
+});
 
 export default function PrayerTimesEditorPage() {
   const router = useRouter();
@@ -43,6 +52,8 @@ export default function PrayerTimesEditorPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hasChanges, setHasChanges] = useState(false);
+  // Stored days taken off the page; they are removed from the database on Save.
+  const [deletedDates, setDeletedDates] = useState<string[]>([]);
   const [showArchived, setShowArchived] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [exitModalOpen, setExitModalOpen] = useState(false);
@@ -105,61 +116,21 @@ export default function PrayerTimesEditorPage() {
           ishaStart: doc.ishaStart,
           ishaJamaat: doc.ishaJamaat,
           isModified: false,
+          isStored: true,
           archived: doc.archived ?? false, // Read archived status from Firebase
         }));
 
         allData.push(...rows);
       }
 
-      // Sort by date
-      allData.sort((a, b) => {
-        const [dayA, monthA, yearA] = a.date.split("/").map(Number);
-        const [dayB, monthB, yearB] = b.date.split("/").map(Number);
-        const dateA = new Date(yearA, monthA - 1, dayA);
-        const dateB = new Date(yearB, monthB - 1, dayB);
-        return dateA.getTime() - dateB.getTime();
-      });
-
-      // Add 31 empty rows after the most recent date (only within selected year)
-      if (allData.length > 0) {
-        const lastRow = allData[allData.length - 1];
-        const [day, month, year] = lastRow.date.split("/").map(Number);
-        let currentDate = new Date(year, month - 1, day);
-        const selectedYearNum = parseInt(selectedYear);
-
-        for (let i = 0; i < 31; i++) {
-          currentDate = new Date(currentDate.getTime() + 24 * 60 * 60 * 1000); // Add 1 day
-
-          // Stop if we've moved into the next year beyond selected year
-          if (currentDate.getFullYear() > selectedYearNum) {
-            break;
-          }
-
-          const newDay = String(currentDate.getDate()).padStart(2, "0");
-          const newMonth = String(currentDate.getMonth() + 1).padStart(2, "0");
-          const newYear = String(currentDate.getFullYear());
-          const newDate = `${newDay}/${newMonth}/${newYear}`;
-
-          allData.push({
-            date: newDate,
-            fajrStart: "",
-            fajrJamaat: "",
-            sunrise: "",
-            dhuhrStart: "",
-            dhuhrJamaat: "",
-            asrStart: "",
-            asrJamaat: "",
-            maghrib: "",
-            ishaStart: "",
-            ishaJamaat: "",
-            isModified: false,
-            archived: false,
-          });
-        }
-      }
+      // Blank rows for the days still to fill in, up to 31 days past the last one saved.
+      const blanks = blankDates(Number(selectedYear), allData.map(row => row.date), mosqueDateKey()).map(blankRow);
+      allData.push(...blanks);
+      allData.sort((a, b) => sortableDate(a.date).localeCompare(sortableDate(b.date)));
 
       setPrayerTimes(allData);
       setHasChanges(false);
+      setDeletedDates([]);
       setSelectedRows(new Set());
     } catch (err) {
       console.error("Error loading prayer times:", err);
@@ -169,7 +140,7 @@ export default function PrayerTimesEditorPage() {
     }
   };
 
-  const handleCellChange = (index: number, field: ColumnKey, value: string) => {
+  const handleCellChange = (index: number, field: TimeKey, value: string) => {
     const updatedRows = [...prayerTimes];
     updatedRows[index] = {
       ...updatedRows[index],
@@ -286,98 +257,55 @@ export default function PrayerTimesEditorPage() {
   const deleteSelected = () => {
     if (selectedRows.size === 0) return;
 
-    const confirm = window.confirm(`Are you sure you want to delete ${selectedRows.size} row(s)?`);
-    if (!confirm) return;
-
     const updatedRows = prayerTimes.filter((_, index) => !selectedRows.has(index));
+    const stored = prayerTimes.filter((row, index) => selectedRows.has(index) && row.isStored).map(row => row.date);
+    setDeletedDates(current => [...current, ...stored]);
     setPrayerTimes(updatedRows);
     setHasChanges(true);
     setSelectedRows(new Set());
-    setToast({ type: 'success', message: `Deleted ${selectedRows.size} row(s)` });
+    setLastSelectedRow(null);
+    setToast({ type: 'success', message: `Removed ${selectedRows.size} day(s) from the page. Save to delete them for good.` });
   };
 
-  const handleCellPaste = async (rowIndex: number, colKey: ColumnKey, e: React.ClipboardEvent) => {
+  const handleCellPaste = (rowIndex: number, colKey: TimeKey, e: React.ClipboardEvent) => {
     e.preventDefault();
-    const pastedData = e.clipboardData.getData('text');
-    const lines = pastedData.split('\n').map(line => line.trim()).filter(line => line);
-
-    if (lines.length === 0) return;
-
-    const updatedRows = [...prayerTimes];
-
-    if (lines.length === 1) {
-      // Single value - paste into current cell
-      updatedRows[rowIndex] = {
-        ...updatedRows[rowIndex],
-        [colKey]: lines[0],
-        isModified: true,
-        isEdited: true,
-      };
-    } else {
-      // Multiple lines - paste starting from current cell going down
-      lines.forEach((value, offset) => {
-        const targetIdx = rowIndex + offset;
-        if (targetIdx < updatedRows.length) {
-          updatedRows[targetIdx] = {
-            ...updatedRows[targetIdx],
-            [colKey]: value,
-            isModified: true,
-            isEdited: true,
-          };
-        }
-      });
+    // Only the rows on screen: hidden archived days are never pasted over.
+    const visible = prayerTimes.flatMap((row, index) => (showArchived || !row.archived ? [index] : []));
+    const { edits, skipped } = planPaste(
+      e.clipboardData.getData('text'), visible.map(index => prayerTimes[index].date), visible.indexOf(rowIndex), colKey
+    );
+    if (edits.length > 0) {
+      const updatedRows = [...prayerTimes];
+      for (const { row, key, value } of edits) {
+        updatedRows[visible[row]] = { ...updatedRows[visible[row]], [key]: value, isModified: true, isEdited: true };
+      }
+      setPrayerTimes(updatedRows);
+      setHasChanges(true);
     }
-
-    setPrayerTimes(updatedRows);
-    setHasChanges(true);
-    setToast({ type: 'success', message: `Pasted ${lines.length} value(s)` });
+    const pasted = `Pasted ${edits.length} time${edits.length === 1 ? '' : 's'}`;
+    setToast(skipped > 0
+      ? { type: 'error', message: `${pasted}. ${skipped} did not fit in the rows and columns shown, so they were left out.` }
+      : { type: 'success', message: pasted });
   };
 
   const addNewRow = () => {
     const lastRow = prayerTimes[prayerTimes.length - 1];
-    let newDate = "";
-
-    if (lastRow) {
-      const [day, month, year] = lastRow.date.split("/").map(Number);
-      const nextDate = new Date(year, month - 1, day + 1);
-      const newDay = String(nextDate.getDate()).padStart(2, "0");
-      const newMonth = String(nextDate.getMonth() + 1).padStart(2, "0");
-      const newYear = String(nextDate.getFullYear());
-      newDate = `${newDay}/${newMonth}/${newYear}`;
-    } else {
-      newDate = `01/01/${selectedYear}`;
+    const date = lastRow ? nextDateKey(lastRow.date) : `01/01/${selectedYear}`;
+    if (!date.endsWith(selectedYear)) {
+      setToast({ type: 'error', message: `${selectedYear} is complete. Choose ${Number(selectedYear) + 1} to add the next day.` });
+      return;
     }
-
-    const newRow: PrayerTimeRow = {
-      date: newDate,
-      fajrStart: "",
-      fajrJamaat: "",
-      sunrise: "",
-      dhuhrStart: "",
-      dhuhrJamaat: "",
-      asrStart: "",
-      asrJamaat: "",
-      maghrib: "",
-      ishaStart: "",
-      ishaJamaat: "",
-      isModified: true,
-      archived: false,
-    };
-
-    setPrayerTimes([...prayerTimes, newRow]);
+    setPrayerTimes([...prayerTimes, { ...blankRow(date), isModified: true }]);
     setHasChanges(true);
   };
 
   /** Saves, or first asks about problems in the rows edited since the last save. */
   const handleSave = async ({ exit = false, confirmed = false } = {}): Promise<boolean> => {
-    const edited = prayerTimes.filter(row => row.isEdited && hasAnyTime(row));
-    const badDate = edited.find(row => !isRealDateKey(row.date));
-    if (badDate) {
-      setToast({ type: 'error', message: `"${badDate.date}" is not a date. Use DD/MM/YYYY, then save again.` });
-      return false;
-    }
+    // A stored day with every time cleared is a deletion; a blank row never saved is nothing at all.
+    const edited = prayerTimes.filter(row => row.isEdited && (hasAnyTime(row) || row.isStored));
+    const cleared = edited.filter(row => !hasAnyTime(row)).map(row => row.date);
     const problems = edited
-      .map(row => ({ date: row.date, messages: (problemsByRow.get(row) ?? []).map(problem => problem.message) }))
+      .map(row => ({ date: row.date, messages: hasAnyTime(row) ? findTimeProblems(row).map(problem => problem.message) : ['Every time is blank, so this day will be deleted'] }))
       .filter(({ messages }) => messages.length > 0);
     if (problems.length > 0 && !confirmed) {
       setSaveCheck({ problems, exit });
@@ -387,14 +315,10 @@ export default function PrayerTimesEditorPage() {
     setSaving(true);
     setError(null);
     try {
-      // Filter out empty rows (rows with no prayer time data)
-      const nonEmptyRows = prayerTimes.filter(row =>
-        row.fajrStart || row.fajrJamaat || row.sunrise ||
-        row.dhuhrStart || row.dhuhrJamaat || row.asrStart ||
-        row.asrJamaat || row.maghrib || row.ishaStart || row.ishaJamaat
-      );
+      // Only the days changed here, so a change made elsewhere to another day is kept.
+      const changedRows = prayerTimes.filter(row => row.isModified && hasAnyTime(row));
 
-      const dataToSave = nonEmptyRows.map((row) => ({
+      const dataToSave = changedRows.map((row) => ({
         date: row.date,
         times: {
           fajrStart: row.fajrStart,
@@ -411,7 +335,9 @@ export default function PrayerTimesEditorPage() {
         } as any, // Use 'any' since RawPrayerTimes doesn't include archived
       }));
 
-      await batchSavePrayerTimes(dataToSave);
+      // A deleted day that was added again is saved, not deleted.
+      const deletions = [...deletedDates, ...cleared].filter(date => !dataToSave.some(day => day.date === date));
+      await batchSavePrayerTimes(dataToSave, deletions);
       setHasChanges(false);
       setToast({ type: 'success', message: 'Changes saved successfully!' });
 
@@ -506,7 +432,7 @@ export default function PrayerTimesEditorPage() {
               <h1>
                 Prayer times editor
               </h1>
-              <p>Review the timetable, edit a time, or paste a column from your spreadsheet.</p>
+              <p>Review the timetable, edit a time, or paste times straight from your spreadsheet.</p>
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
@@ -701,10 +627,9 @@ export default function PrayerTimesEditorPage() {
                             className="w-4 h-4 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
                           />
                         </td>
-                        {COLUMN_KEYS.map((colKey) => {
-                          const problem = colKey === 'date'
-                            ? (row.isEdited && !isRealDateKey(row.date) ? 'Not a date (use DD/MM/YYYY)' : '')
-                            : (problemsByRow.get(row) ?? []).filter(({ fields }) => fields.includes(colKey)).map(({ message }) => message).join('; ');
+                        <th scope="row" className="px-4 py-2 border border-[var(--secondary-color)] text-left font-normal whitespace-nowrap">{row.date}</th>
+                        {TIME_KEYS.map((colKey) => {
+                          const problem = (problemsByRow.get(row) ?? []).filter(({ fields }) => fields.includes(colKey)).map(({ message }) => message).join('; ');
                           return (
                           <td
                             key={colKey}
@@ -721,7 +646,7 @@ export default function PrayerTimesEditorPage() {
                               onChange={(e) => handleCellChange(actualIndex, colKey, e.target.value)}
                               onPaste={(e) => handleCellPaste(actualIndex, colKey, e)}
                               className="w-full px-2 py-1 bg-transparent text-[var(--text-color)] focus:outline-none focus:border-2 focus:border-[var(--accent-color)] border border-transparent"
-                              placeholder={colKey === 'date' ? 'DD/MM/YYYY' : 'HH:MM'}
+                              placeholder="HH:MM"
                             />
                           </td>
                           );

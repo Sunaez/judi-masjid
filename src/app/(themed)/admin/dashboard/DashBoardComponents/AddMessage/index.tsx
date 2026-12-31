@@ -11,21 +11,13 @@ import PrayerCondition from './conditions/PrayerCondition';
 import WeatherCondition from './conditions/WeatherCondition';
 import DayCondition from './conditions/DayCondition';
 import { useAddMessage } from './useAddMessage';
-import { ConditionType, VerseRecord, SurahInfo } from './types';
+import { ConditionType } from './types';
 
 export type AddMessageWrapperProps = {
   onClose: () => void;
   setClosing: (isNowClosing: boolean) => void;
   onSuccess: () => void;
   onError: (msg: string) => void;
-};
-
-type OtherLine = {
-  id: string;
-  text: string;
-  fontSize: 'heading1' | 'heading2' | 'heading3' | 'body';
-  colorVar: string;
-  language: 'english' | 'arabic';
 };
 
 export default function AddMessageWrapper({
@@ -41,7 +33,6 @@ export default function AddMessageWrapper({
     setSurah,
     startAyah,
     setStartAyah,
-    endAyah,
     setEndAyah,
     arabicText,
     setArabicText,
@@ -81,17 +72,7 @@ export default function AddMessageWrapper({
     dateEntries,
     toggleDate,
     handleSave,
-  } = useAddMessage([] as VerseRecord[], [] as SurahInfo[]);
-
-  const [otherLines, setOtherLines] = useState<OtherLine[]>([
-    {
-      id: crypto.randomUUID(),
-      text: '',
-      fontSize: 'body',
-      colorVar: '--text-color',
-      language: 'english',
-    },
-  ]);
+  } = useAddMessage();
 
   const [isClosing, setIsClosingLocal] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -131,6 +112,7 @@ export default function AddMessageWrapper({
           setSurah={setSurah}
           startAyah={startAyah}
           setStartAyah={setStartAyah}
+          setEndAyah={setEndAyah}
           arabicText={arabicText}
           setArabicText={setArabicText}
           englishText={englishText}
@@ -154,7 +136,12 @@ export default function AddMessageWrapper({
       )}
 
       {sourceType === 'other' && (
-        <OtherFields lines={otherLines} setLines={setOtherLines} />
+        <OtherFields
+          arabicText={arabicText}
+          setArabicText={setArabicText}
+          englishText={englishText}
+          setEnglishText={setEnglishText}
+        />
       )}
 
       <section>

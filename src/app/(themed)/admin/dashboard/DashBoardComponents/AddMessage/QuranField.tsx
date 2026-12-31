@@ -10,6 +10,8 @@ interface QuranFieldProps {
   setSurah: (no: string) => void;
   startAyah: number | '';
   setStartAyah: (ayah: number | '') => void;
+  /** The last verse filled in; blank until AutoFill runs. */
+  setEndAyah: (ayah: number | '') => void;
   arabicText: string;
   setArabicText: (text: string) => void;
   englishText: string;
@@ -21,6 +23,7 @@ export default function QuranField({
   setSurah,
   startAyah,
   setStartAyah,
+  setEndAyah,
   arabicText,
   setArabicText,
   englishText,
@@ -29,6 +32,7 @@ export default function QuranField({
   const [isLoading, setIsLoading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
+  const [failed, setFailed] = useState(false);
 
   // how many ayahs to fetch (1–6)
   const [rangeLength, setRangeLength] = useState<number>(6);
@@ -59,6 +63,7 @@ export default function QuranField({
     setTotalCount(ayahCount);
     setProgress(0);
     setIsLoading(true);
+    setFailed(false);
 
     const arabicArr: string[] = [];
     const englishArr: string[] = [];
@@ -75,6 +80,10 @@ export default function QuranField({
         englishArr.push(englishData.text.trim() + '.');
       } catch {
         console.error(`Error fetching ayah ${surah}:${ay}`);
+        // Never fill in a passage with a verse missing from the middle.
+        setFailed(true);
+        setIsLoading(false);
+        return;
       }
       setProgress(i + 1);
     }
@@ -86,6 +95,7 @@ export default function QuranField({
     setLocalEnglish(newEnglish);
     setArabicText(newArabic);
     setEnglishText(newEnglish);
+    setEndAyah(endNumEffective);
     setIsLoading(false);
   };
 
@@ -96,7 +106,7 @@ export default function QuranField({
         <label className="block text-sm font-medium">Surah</label>
         <select
           value={surah}
-          onChange={e => setSurah(e.target.value)}
+          onChange={e => { setSurah(e.target.value); setEndAyah(''); }}
           className="mt-1 block w-full p-2 border rounded bg-[var(--background-start)] text-[var(--text-color)]"
         >
           <option value="">— select —</option>
@@ -116,7 +126,7 @@ export default function QuranField({
           min={1}
           max={totalAyahs}
           value={startAyah}
-          onChange={e => setStartAyah(e.target.value ? Number(e.target.value) : '')}
+          onChange={e => { setStartAyah(e.target.value ? Number(e.target.value) : ''); setEndAyah(''); }}
           className="mt-1 block w-full p-2 border rounded"
           placeholder="e.g. 1"
         />
@@ -168,6 +178,8 @@ export default function QuranField({
           </span>
         </div>
       </div>
+
+      {failed && <p role="alert" className="text-sm text-[var(--admin-danger)]">The verses could not be loaded. Check the connection and press AutoFill again.</p>}
 
       {/* Progress */}
       {isLoading && (

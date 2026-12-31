@@ -10,20 +10,6 @@ export interface PrayerEntry {
   duration: number;
 }
 
-export interface SurahInfo {
-  surah_no: string;
-  surah_name_roman: string;
-  total_ayah_surah: string;
-}
-export interface VerseRecord extends Record<string,string> {
-  surah_no:         string;
-  ayah_no_surah:    string;
-  ayah_ar:          string;
-  ayah_en:          string;
-  surah_name_roman: string;
-  total_ayah_surah: string;
-}
-
 // Export the weather list so useAddMessage can import it
 export const weatherGroups = [
   'Clear','Cloudy','Rain','Snow','Sleet','Drizzle','Fog','Thunder','Ice'

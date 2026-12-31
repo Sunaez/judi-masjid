@@ -156,9 +156,11 @@ export async function savePrayerTimes(
 /**
  * Batch save multiple prayer times (useful for monthly imports)
  * @param prayerTimesArray Array of { date, times } objects
+ * @param deletedDates Dates (DD/MM/YYYY) to remove in the same step
  */
 export async function batchSavePrayerTimes(
-  prayerTimesArray: Array<{ date: string; times: RawPrayerTimes }>
+  prayerTimesArray: Array<{ date: string; times: RawPrayerTimes }>,
+  deletedDates: string[] = []
 ): Promise<void> {
   try {
     const batch = writeBatch(db);
@@ -176,6 +178,11 @@ export async function batchSavePrayerTimes(
       };
 
       batch.set(docRef, prayerTimeDoc, { merge: true });
+    }
+
+    for (const date of deletedDates) {
+      const { year, month, day } = parseDateString(date);
+      batch.delete(doc(db, 'prayerTimes', year, month, day));
     }
 
     await batch.commit();

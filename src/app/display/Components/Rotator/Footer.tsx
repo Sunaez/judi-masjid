@@ -9,7 +9,7 @@ interface FooterProps {
 }
 
 export default function Footer({ message }: FooterProps) {
-  const { sourceType, quran, hadith, other } = message;
+  const { sourceType, quran, hadith } = message;
 
   return (
     <div
@@ -24,10 +24,6 @@ export default function Footer({ message }: FooterProps) {
 
       {sourceType === 'hadith' && hadith && (
         <>{hadith.author} #{hadith.number} ({hadith.authenticity})</>
-      )}
-
-      {sourceType === 'other' && other && (
-        <>Other message</>
       )}
     </div>
   );
