@@ -213,8 +213,8 @@ Display faults found and fixed on the way:
 - The verse or hadith reference was too small to read, and gave the surah's number instead of its name.
 - A message could be swapped for another halfway through its turn, and with none to show the screen said "Loading…".
 
-Still open: the display picks at random among everything that may show, so one announcement among many verses can go a long time
-without appearing.
+Announcements get every other message turn on the display, going in order if there are several. Verses and hadith are picked at
+random for the turns between.
 
 ## Order
 

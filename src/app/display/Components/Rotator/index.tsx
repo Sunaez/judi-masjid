@@ -15,6 +15,7 @@ import EidPrayer from './Specials/EidPrayer';
 import PrayerTable from './Specials/PrayerTable';
 import Taraweh from './Specials/Taraweh';
 import MessageView from './MessageView';
+import { NO_TURNS, pickMessage } from './pickMessage';
 import type { PrayerTimes } from '@/lib/normalizePrayerTimes';
 import { usePrayerTimesContext } from '@/app/display/context/PrayerTimesContext';
 import { useDebugContext } from '@/app/display/context/DebugContext';
@@ -105,6 +106,7 @@ export default function Rotator() {
   const [currentWeatherMessage, setCurrentWeatherMessage] = useState<MessageWithConditions | null>(null);
   // Which message was picked, and for which slot
   const pickRef = useRef({ index: -1, id: '' });
+  const turnsRef = useRef(NO_TURNS);
   const lastAdvanceSignal = useRef(rotatorAdvanceSignal);
   const lastDonationSignal = useRef(donationGoalPreviewSignal);
 
@@ -182,7 +184,7 @@ export default function Rotator() {
     return () => window.clearTimeout(timeout);
   }, [prayerRefresh]);
 
-  // ─── Pick a Random Message for the Message Slots ─────────────────────────────
+  // ─── Pick a Message for the Message Slots ─────────────────────────────────────
   // The choice is kept for as long as the slot is on screen and the message is still allowed, so
   // the once-a-minute check of the rules doesn't swap it halfway. With nothing to show, skip on.
   useEffect(() => {
@@ -197,7 +199,13 @@ export default function Rotator() {
       return;
     }
     const kept = pickRef.current.index === index ? choices.find(({ id }) => id === pickRef.current.id) : undefined;
-    const choice = kept ?? choices[Math.floor(Math.random() * choices.length)];
+    let choice = kept;
+    if (!choice && slot.type === 'message') {
+      const next = pickMessage(choices, turnsRef.current);
+      turnsRef.current = next.turns;
+      choice = next.choice;
+    }
+    choice ??= choices[Math.floor(Math.random() * choices.length)];
     pickRef.current = { index, id: choice.id };
     setChoice(choice);
   }, [index, valid, weatherMessages, slots]);
