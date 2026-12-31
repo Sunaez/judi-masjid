@@ -26,20 +26,13 @@ jest.mock('@/lib/firebase/slideshowSettings', () => ({
   saveSlideshowSettings: jest.fn().mockResolvedValue(undefined),
   clearSlideshowSettings: jest.fn(),
 }))
-jest.mock('../DashBoardComponents/MessageList', () => ({
-  __esModule: true,
-  default: () => {
-    const Display = require('../DashBoardComponents/MessageList/Display').default
-    return <Display messages={[]} loading={false} error={null} onDeleteClick={jest.fn()} onAddAnimation={jest.fn()} />
-  },
-}))
 jest.mock('next/dynamic', () => ({
   __esModule: true,
   default: (loader: Function) => {
     const source = loader.toString()
     if (source.includes('ControlSlideshow')) return require('../DashBoardComponents/ControlSlideshow').default
     if (source.includes('DonationSettings')) return require('../DashBoardComponents/DonationSettings').default
-    return function ModalContent() { return <input aria-label="Message content" /> }
+    return function ModalContent() { return <input aria-label="Timetable name" /> }
   },
 }))
 
@@ -57,9 +50,9 @@ it('keeps unsaved donation and slideshow inputs when dashboard dialogs open and 
   render(<ClientDashboard />)
   fireEvent.change(screen.getByLabelText('Current donation amount'), { target: { value: '210000' } })
   fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '10:30' } })
-  const trigger = screen.getByRole('button', { name: /Add message Share/ })
+  const trigger = screen.getByRole('button', { name: /Manage timetables Upload/ })
   await user.click(trigger)
-  expect(await screen.findByRole('dialog', { name: 'Add message' })).toBeInTheDocument()
+  expect(await screen.findByRole('dialog', { name: 'Manage timetables' })).toBeInTheDocument()
   await user.keyboard('{Escape}')
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(screen.getByLabelText('Current donation amount')).toHaveValue(210000)
@@ -76,6 +69,11 @@ it.each([['Manage timetables', /Manage timetables Upload/]])('opens and dismisse
   expect(await screen.findByRole('dialog', { name: title })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: `Close ${title.toLowerCase()}` }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+})
+
+it('links to the messages page', () => {
+  render(<ClientDashboard />)
+  expect(screen.getByRole('link', { name: /Messages Announcements/ })).toHaveAttribute('href', '/admin/dashboard/messages')
 })
 
 it('says when prayer times were typed but not saved', async () => {

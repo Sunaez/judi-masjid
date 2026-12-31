@@ -7,7 +7,7 @@ import { useEffect, useMemo, useReducer } from 'react';
 import type { MessageWithConditions } from './Messages';
 import type { ConditionData } from './types';
 import type { PrayerTimes } from '@/lib/normalizePrayerTimes';
-import { isValidCondition } from './validation';
+import { isMessageDue, londonDay, weatherMatches } from '@/lib/messageRules';
 
 /**
  * Returns messages that have a weather condition matching the current weather.
@@ -25,7 +25,7 @@ export function useWeatherMessages(
     return eligible.filter(msg =>
       msg.conditions.some((cond: ConditionData) => {
         if (cond.type === 'weather') {
-          return cond.entries.some(e => e.weather === currentWeather);
+          return cond.entries.some(e => weatherMatches(e.weather, currentWeather));
         }
         return false;
       })
@@ -62,44 +62,10 @@ export default function useValidMessages(
 
   const now = new Date();
   const minute = mosqueMinutes(now);
-  const today = now.toLocaleDateString('en-GB', { weekday: 'long', timeZone: MOSQUE_TIME_ZONE });
-  return useMemo(() => {
-    return all.filter(msg =>
-      Array.isArray(msg.conditions) && msg.conditions.every((cond: ConditionData) => {
-        if (!isValidCondition(cond)) return false;
-        switch (cond.type) {
-          case 'normal': return true;
-          case 'time':
-            return cond.entries.some(e => {
-              const [fH,fM] = e.from.split(':').map(Number);
-              const [tH,tM] = e.to.split(':').map(Number);
-              const start = fH*60 + fM, end = tH*60 + tM;
-              return start <= end
-                ? minute >= start && minute <= end
-                : minute >= start || minute <= end;
-            });
-          case 'prayer':
-            if (!prayerTimes) return false;
-            return cond.entries.some(e => {
-              // Maghrib only has 'maghrib', other prayers have 'xxxJamaat'
-              const prayerName = e.name.toLowerCase();
-              const key = (prayerName === 'maghrib' ? 'maghrib' : prayerName + 'Jamaat') as keyof PrayerTimes;
-              const ts  = prayerTimes[key];
-              if (!ts) return false;
-              const [h,m] = ts.split(':').map(Number);
-              const prMin = h*60 + m;
-              const beforeOK = minute >= prMin - e.duration && minute <= prMin;
-              const afterOK  = minute >= prMin && minute <= prMin + e.duration;
-              if (e.when === 'before') return beforeOK;
-              if (e.when === 'after')  return afterOK;
-              return beforeOK || afterOK;
-            });
-          case 'weather':
-            return !!currentWeather && cond.entries.some(e => e.weather === currentWeather);
-          case 'day':
-            return cond.entries.includes(today);
-        }
-      })
-    );
-  }, [all, prayerTimes, currentWeather, minute, today]);
+  const weekday = now.toLocaleDateString('en-GB', { weekday: 'long', timeZone: MOSQUE_TIME_ZONE });
+  const today = londonDay(now);
+  return useMemo(
+    () => all.filter(message => isMessageDue(message, { minute, weekday, today, prayerTimes, weather: currentWeather })),
+    [all, prayerTimes, currentWeather, minute, weekday, today]
+  );
 }

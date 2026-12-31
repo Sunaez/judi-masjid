@@ -3,11 +3,10 @@
 
 import { mosqueTimeOnDate, mosqueMinutes } from '@/lib/mosqueClock';
 
-import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { gsap } from 'gsap';
 import useMessages, { MessageWithConditions } from './Messages';
 import useValidMessages, { useWeatherMessages } from './Conditions';
-import type { AnimationConfig, AnimationType } from './types';
 import Welcome from './Specials/Welcome';
 import DateTimeWeather from './Specials/DateTimeWeather';
 import Donation from './Specials/Donation';
@@ -15,7 +14,7 @@ import Feedback from './Specials/Feedback';
 import EidPrayer from './Specials/EidPrayer';
 import PrayerTable from './Specials/PrayerTable';
 import Taraweh from './Specials/Taraweh';
-import Footer from './Footer';
+import MessageView from './MessageView';
 import type { PrayerTimes } from '@/lib/normalizePrayerTimes';
 import { usePrayerTimesContext } from '@/app/display/context/PrayerTimesContext';
 import { useDebugContext } from '@/app/display/context/DebugContext';
@@ -104,15 +103,14 @@ export default function Rotator() {
   const [currentMessage, setCurrentMessage] = useState<MessageWithConditions | null>(null);
   // The weather-conditional message to show when in a weather-message slot
   const [currentWeatherMessage, setCurrentWeatherMessage] = useState<MessageWithConditions | null>(null);
+  // Which message was picked, and for which slot
+  const pickRef = useRef({ index: -1, id: '' });
   const lastAdvanceSignal = useRef(rotatorAdvanceSignal);
   const lastDonationSignal = useRef(donationGoalPreviewSignal);
 
   // Refs for container (for animation + blur) and progress bar
   const containerRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
-  // Refs for message text elements to apply custom animations
-  const arabicTextRef = useRef<HTMLDivElement>(null);
-  const englishTextRef = useRef<HTMLDivElement>(null);
 
   // Keep index valid if slot count changes (e.g. Ramadan starts/ends)
   useEffect(() => {
@@ -184,39 +182,25 @@ export default function Rotator() {
     return () => window.clearTimeout(timeout);
   }, [prayerRefresh]);
 
-  // ─── Pick Random Message for "message" Slots ─────────────────────────────────
-  // Whenever the slot index changes to a message, choose one valid at random.
+  // ─── Pick a Random Message for the Message Slots ─────────────────────────────
+  // The choice is kept for as long as the slot is on screen and the message is still allowed, so
+  // the once-a-minute check of the rules doesn't swap it halfway. With nothing to show, skip on.
   useEffect(() => {
     const slot = slots[index];
-    if (!slot) return;
-
-    if (slot.type === 'message') {
-      if (valid.length > 0) {
-        const random = Math.floor(Math.random() * valid.length);
-        setCurrentMessage(valid[random]);
-      } else {
-        setCurrentMessage(null);
-      }
+    if (slot?.type !== 'message' && slot?.type !== 'weather-message') {
+      pickRef.current = { index: -1, id: '' };
+      return;
     }
-  }, [index, valid, slots]);
-
-  // ─── Pick Random Weather Message for "weather-message" Slots ─────────────────
-  // Whenever the slot index changes to a weather-message, choose one matching at random.
-  // If no matching messages exist, skip to the next slot immediately.
-  useEffect(() => {
-    const slot = slots[index];
-    if (!slot) return;
-
-    if (slot.type === 'weather-message') {
-      if (weatherMessages.length > 0) {
-        const random = Math.floor(Math.random() * weatherMessages.length);
-        setCurrentWeatherMessage(weatherMessages[random]);
-      } else {
-        // No matching weather messages - skip to next slot
-        setIndex(i => (i + 1) % slots.length);
-      }
+    const [choices, setChoice] = slot.type === 'message' ? [valid, setCurrentMessage] : [weatherMessages, setCurrentWeatherMessage];
+    if (choices.length === 0) {
+      setIndex(i => (i + 1) % slots.length);
+      return;
     }
-  }, [index, weatherMessages, slots]);
+    const kept = pickRef.current.index === index ? choices.find(({ id }) => id === pickRef.current.id) : undefined;
+    const choice = kept ?? choices[Math.floor(Math.random() * choices.length)];
+    pickRef.current = { index, id: choice.id };
+    setChoice(choice);
+  }, [index, valid, weatherMessages, slots]);
 
   // ─── Skip PrayerTable When All Prayers Have Passed ─────────────────────────────
   // After Isha is finished for the day (or if there are no times today), skip these slots entirely.
@@ -286,167 +270,6 @@ export default function Rotator() {
     }
   }, [donationGoalPreviewSignal, slots]);
 
-  // ─── Helper: Apply Animation to Element ───────────────────────────────────────
-  // Applies GSAP animation based on the animation config
-  // Duration is stored in ms but GSAP uses seconds
-  const applyAnimation = useCallback((
-    element: HTMLElement | null,
-    config: AnimationConfig | undefined,
-    content: string,
-    isArabic: boolean,
-    delay: number = 0
-  ) => {
-    if (!element) return;
-
-    // Default animation config if none specified (300ms default)
-    const effectiveConfig: AnimationConfig = config?.enabled
-      ? config
-      : { enabled: true, animation: 'fade' as AnimationType, duration: 300 };
-
-    const { animation, duration } = effectiveConfig;
-    // Convert ms to seconds for GSAP
-    const durationSec = Math.min(duration, DISPLAY_MS - 2_000) / 1000;
-
-    if (animation === 'word-appear' && content.length <= 1000) {
-      // Word-appear: split into spans and animate each
-      element.textContent = '';
-
-      if (isArabic) {
-        // Split into words for Arabic
-        content.trim().split(/(\s+)/).forEach(word => {
-          // Spaces and line breaks stay as text, so words don't run together.
-          if (!word.trim()) {
-            element.appendChild(document.createTextNode(word));
-            return;
-          }
-          const span = document.createElement('span');
-          span.textContent = word;
-          span.style.display = 'inline-block';
-          span.style.opacity = '0';
-          element.appendChild(span);
-        });
-      } else {
-        // Split into characters for English
-        const chars = content.split('');
-        chars.forEach((char) => {
-          if (!char.trim()) {
-            element.appendChild(document.createTextNode(char));
-          } else {
-            const span = document.createElement('span');
-            span.textContent = char;
-            span.style.display = 'inline-block';
-            span.style.opacity = '0';
-            element.appendChild(span);
-          }
-        });
-      }
-
-      const targets = element.querySelectorAll<HTMLElement>('span');
-      const numTargets = targets.length;
-
-      if (numTargets === 0) return;
-
-      // Calculate timing so TOTAL animation = durationSec
-      // Total time = elementDuration + stagger * (N - 1)
-      let elementDuration: number;
-      let stagger: number;
-
-      if (numTargets === 1) {
-        elementDuration = durationSec;
-        stagger = 0;
-      } else {
-        // Use 20% of total time for each element's fade-in (min 50ms)
-        elementDuration = Math.max(durationSec * 0.2, 0.05);
-        // Calculate stagger to fit remaining time
-        stagger = (durationSec - elementDuration) / (numTargets - 1);
-        // If stagger would be negative or zero, spread evenly
-        if (stagger <= 0) {
-          stagger = durationSec / numTargets;
-          elementDuration = stagger;
-        }
-      }
-
-      gsap.fromTo(
-        targets,
-        { opacity: 0, y: 20 },
-        {
-          opacity: 1,
-          y: 0,
-          ease: 'power3.out',
-          duration: elementDuration,
-          stagger: stagger,
-          delay: delay,
-        }
-      );
-    } else {
-      // Standard animations
-      const fromVars: gsap.TweenVars = { opacity: 0 };
-      const toVars: gsap.TweenVars = { opacity: 1, duration: durationSec, ease: 'power3.out', delay: delay };
-
-      switch (animation) {
-        case 'slide':
-          fromVars.x = isArabic ? 50 : -50;
-          toVars.x = 0;
-          break;
-        case 'bounce':
-          fromVars.scale = 0.3;
-          toVars.scale = 1;
-          toVars.ease = 'bounce.out';
-          break;
-        case 'zoom':
-          fromVars.scale = 0.5;
-          toVars.scale = 1;
-          break;
-        case 'fade':
-        default:
-          break;
-      }
-
-      gsap.fromTo(element, fromVars, toVars);
-    }
-  }, []);
-
-  // ─── Apply Custom Message Animations ─────────────────────────────────────────
-  // Applies custom animations to Arabic and English text when message changes
-  useEffect(() => {
-    const slot = slots[index];
-    if (!slot) return;
-
-    const msg = slot.type === 'message' ? currentMessage : slot.type === 'weather-message' ? currentWeatherMessage : null;
-
-    if (!msg) return;
-
-    // Wait a small delay to ensure DOM elements are rendered
-    const animationContext = gsap.context(() => {}, containerRef);
-    const timeout = setTimeout(() => animationContext.add(() => {
-      // Get the animation keys based on source type
-      const arabicKey = msg.sourceType === 'quran' ? 'quranArabic'
-        : msg.sourceType === 'hadith' ? 'hadithArabic'
-        : 'otherArabic';
-      const englishKey = msg.sourceType === 'quran' ? 'quranEnglish'
-        : msg.sourceType === 'hadith' ? 'hadithEnglish'
-        : 'otherEnglish';
-
-      // Get the text content
-      const arabicContent = msg.sourceType === 'quran' ? msg.quran?.arabicText
-        : msg.sourceType === 'hadith' ? msg.hadith?.arabicText
-        : msg.other?.arabicText;
-      const englishContent = msg.sourceType === 'quran' ? msg.quran?.englishText
-        : msg.sourceType === 'hadith' ? msg.hadith?.englishText
-        : msg.other?.englishText;
-
-      // Apply animations with staggered delay
-      if (arabicContent) {
-        applyAnimation(arabicTextRef.current, msg.animations?.[arabicKey], arabicContent, true, 0.3);
-      }
-      if (englishContent) {
-        applyAnimation(englishTextRef.current, msg.animations?.[englishKey], englishContent, false, 0.5);
-      }
-    }), 100);
-
-    return () => { clearTimeout(timeout); animationContext.revert(); };
-  }, [index, currentMessage, currentWeatherMessage, applyAnimation, slots]);
-
   // ─── GSAP Entry/Exit Animation ───────────────────────────────────────────────
   // Runs on every change of `index` or `prayerRefresh` to replay the fade-in/progress/fade-out.
   useEffect(() => {
@@ -480,49 +303,9 @@ export default function Rotator() {
 
   let content: React.ReactNode;
 
-  // Helper to render a message (used by both 'message' and 'weather-message' slots)
-  const renderMessage = (msg: MessageWithConditions | null) => {
-    if (!msg) {
-      return <div className="flex-1 flex items-center justify-center" style={{ color: 'var(--text-color)' }}>Loading…</div>;
-    }
-
-    // Get text content based on source type
-    const arabicText = msg.sourceType === 'quran'
-      ? msg.quran?.arabicText
-      : msg.sourceType === 'hadith'
-      ? msg.hadith?.arabicText
-      : msg.other?.arabicText;
-    const englishText = msg.sourceType === 'quran'
-      ? msg.quran?.englishText
-      : msg.sourceType === 'hadith'
-      ? msg.hadith?.englishText
-      : msg.other?.englishText;
-    // Announcements keep their line breaks, and use the full width in a single language.
-    const whiteSpace = msg.sourceType === 'other' ? 'pre-line' : undefined;
-
-    return (
-      <>
-        <div className="flex-1 flex items-start justify-between gap-8 overflow-hidden">
-          {arabicText && <div
-            ref={arabicTextRef}
-            className="flex-1 arabic-text rtl"
-            dir="rtl"
-            style={{ fontSize: 'var(--rotator-text-size)', color: 'var(--text-color)', whiteSpace }}
-          >
-            {arabicText}
-          </div>}
-          {englishText && <div
-            ref={englishTextRef}
-            className="flex-1"
-            style={{ fontSize: 'var(--rotator-text-size)', color: 'var(--text-color)', whiteSpace }}
-          >
-            {englishText}
-          </div>}
-        </div>
-        <Footer message={msg} />
-      </>
-    );
-  };
+  // `index` plays the animations again each time the slot comes round.
+  const renderMessage = (msg: MessageWithConditions | null) =>
+    msg && <MessageView key={msg.id} message={msg} playKey={index} />;
 
   if (slot.type === 'message') {
     // Show the two-panel Arabic/English message + footer
@@ -572,10 +355,7 @@ export default function Rotator() {
   return (
     <div
       className="relative h-full w-full overflow-hidden"
-      style={{
-        background: 'transparent',
-        '--rotator-text-size': '3.5rem',
-      } as React.CSSProperties}
+      style={{ background: 'transparent' }}
     >
       {isEid && <EidLanternBackdrop className="opacity-85" />}
       <div

@@ -3,12 +3,12 @@
 
 import { useEffect, useState } from 'react';
 import { db } from '@/lib/firebase';
+import { readConditions } from '@/lib/firebase/messages';
 import {
   collection,
   query,
   orderBy,
   onSnapshot,
-  getDocs,
   DocumentData,
   QueryDocumentSnapshot,
   QuerySnapshot,
@@ -58,9 +58,8 @@ export default function useMessages() {
       try {
         const loaded = await withTimeout(Promise.all(
           snap.docs.map(async (docSnap: QueryDocumentSnapshot<DocumentData>) => {
-            const condSnap = await getDocs(collection(docSnap.ref, 'conditions'));
             const data = docSnap.data();
-            const conditions = condSnap.docs.map(c => c.data());
+            const conditions = await readConditions(docSnap);
             if (!isValidMessage(data) || !conditions.every(isValidCondition)) {
               console.error('[Display] Skipping invalid notice:', docSnap.id);
               return null;

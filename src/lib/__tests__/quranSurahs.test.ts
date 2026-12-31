@@ -14,6 +14,7 @@ describe('verse of the day helpers', () => {
 
   it('collapses a doubled full stop but keeps an ellipsis', () => {
     expect(tidyVerseText('those who do good..')).toBe('those who do good.')
+    expect(tidyVerseText('would you deny?.')).toBe('would you deny?')
     expect(tidyVerseText('and then...')).toBe('and then...')
     expect(tidyVerseText('patient,, and grateful!!')).toBe('patient, and grateful!')
   })

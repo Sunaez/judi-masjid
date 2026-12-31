@@ -1,6 +1,6 @@
 # Plan: a faster, easier admin area
 
-Status: **steps 1 to 3 are built** (bug fixes, timetables that switch themselves, and the prayer times editor). Steps 4 and 5 are not.
+Status: **steps 1 to 4 are built** (bug fixes, timetables that switch themselves, the prayer times editor, and messages). Step 5 is not.
 "What is wrong today" describes the code before step 1. Based on the code at `a31324b`, a read of the live data on
 31 December 2026, and running the current admin pages against a local copy of that data.
 
@@ -198,6 +198,24 @@ components so it can't look different.
 - Add `enabled`, `startDate` and `endDate`. Missing values mean on and always, so the current 19 carry on unchanged.
 - The display must support these **before** the admin offers them, or a message switched off would still show.
 
+### As built
+
+- The list is at `/admin/dashboard/messages`, with the form at `/new` and `/<id>`. Duplicate opens a filled-in new form, so a copy never goes live by accident.
+- Unsaved work on a message is kept in the browser, as in the prayer times editor.
+- `src/lib/messageRules.ts` decides when a message shows and puts it in words. The display and the admin both use it.
+- `Rotator/MessageView.tsx` draws a message for both the display and the preview.
+
+Display faults found and fixed on the way:
+
+- Long texts were cut off (Ayat al-Kursi lost over half of its English). Text now shrinks to fit, and the form warns if it still can't.
+- "Letter by letter" could break a line in the middle of a word, and "Word by word" moved Qur'anic pause marks onto the next word.
+- "Cloudy" and "Thunder" never matched, because the weather service says "Clouds" and "Thunderstorm".
+- The verse or hadith reference was too small to read, and gave the surah's number instead of its name.
+- A message could be swapped for another halfway through its turn, and with none to show the screen said "Loading…".
+
+Still open: the display picks at random among everything that may show, so one announcement among many verses can go a long time
+without appearing.
+
 ## Order
 
 | Step | What | Size | Why here |
@@ -206,7 +224,7 @@ components so it can't look different.
 | 1 | Fix the bugs in the first two tables | **Done** | Two can put wrong or blank information on screen |
 | 2 | Timetable dates, autofill, automatic switching, Ramadan | **Done** | Needed before 1 February, and Ramadan on 8 February |
 | 3 | Prayer times editor | **Done** | Your most frequent job |
-| 4 | Messages: display support first, then the list and form | Large | Used less often |
+| 4 | Messages: display support first, then the list and form | **Done** | Used less often |
 | 5 | New layout and Today page | Medium | Pages from 2 to 4 slot into it |
 
 Each step is its own pull request and works without the later ones.

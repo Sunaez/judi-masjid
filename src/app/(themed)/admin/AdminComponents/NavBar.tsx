@@ -4,13 +4,14 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { onIdTokenChanged, signOut, type User } from 'firebase/auth'
-import { CalendarClock, Home, LayoutDashboard, LogOut, Monitor } from 'lucide-react'
+import { CalendarClock, Home, LayoutDashboard, LogOut, MessagesSquare, Monitor } from 'lucide-react'
 import ThemeMenu from '@/components/ThemeMenu'
 import { auth } from '@/lib/firebase'
 
 const navItems = [
   { href: '/admin/dashboard', label: 'Dashboard', Icon: LayoutDashboard, requiresAuth: true },
   { href: '/admin/dashboard/prayer-times-editor', label: 'Prayer editor', Icon: CalendarClock, requiresAuth: true },
+  { href: '/admin/dashboard/messages', label: 'Messages', Icon: MessagesSquare, requiresAuth: true },
   { href: '/', label: 'Home', Icon: Home, requiresAuth: false },
   { href: '/display/', label: 'Display', Icon: Monitor, requiresAuth: false },
 ]
@@ -51,7 +52,7 @@ export default function NavBar() {
         </Link>
         <nav className="admin-nav" aria-label="Admin navigation">
           {navItems.filter(item => !item.requiresAuth || user).map(({ href, label, Icon }) => (
-            <Link key={href} href={href} aria-current={pathname === href ? 'page' : undefined}>
+            <Link key={href} href={href} aria-current={pathname === href || (href.endsWith('/messages') && pathname?.startsWith(`${href}/`)) ? 'page' : undefined}>
               <Icon size={18} aria-hidden="true" /><span>{label}</span>
             </Link>
           ))}
