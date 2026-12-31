@@ -15,7 +15,6 @@ import { db } from '../firebase';
 import type { RawPrayerTimes } from '@/app/FetchPrayerTimes';
 import { isSimulatedConnectionError } from '@/app/display/context/displayFlags';
 import { refreshPublicPages } from '../refreshPublicPages';
-import { findTimeProblems, isRealDateKey, type DateProblems } from '../prayerTimeChecks';
 
 /**
  * Firestore prayer time document structure
@@ -274,106 +273,5 @@ export async function moveToLegacy(beforeDate: string): Promise<number> {
   } catch (error) {
     console.error('Error moving to legacy:', error);
     throw new Error('Failed to move prayer times to legacy');
-  }
-}
-
-export interface SyncResult {
-  success: number;
-  failed: number;
-  /** Saved dates, from today on, with missing or doubtful times. */
-  problems: DateProblems[];
-  /** Spreadsheet rows that could not be saved, e.g. "Row 12: "32/01/2027" is not a date (use DD/MM/YYYY)". */
-  skipped: string[];
-  /** The last date in the spreadsheet that has any times (DD/MM/YYYY). */
-  lastDate: string | null;
-}
-
-const sortableDate = (date: string) => date.split('/').reverse().join('');
-
-/**
- * Sync from Google Sheets CSV to Firebase
- * Parses CSV, saves all rows to Firestore and reports what needs fixing in the spreadsheet
- */
-export async function syncFromCSV(csvUrl: string): Promise<SyncResult> {
-  try {
-    const res = await fetch(csvUrl);
-    if (!res.ok) {
-      throw new Error(`Failed to fetch CSV (status ${res.status})`);
-    }
-
-    const text = await res.text();
-    const rows = text
-      .trim()
-      .split('\n')
-      .map(row => row.split(',').map(cell => cell.trim()));
-
-    // Skip header row
-    const dataRows = rows.slice(1);
-
-    const prayerTimesArray: Array<{ date: string; times: RawPrayerTimes }> = [];
-
-    const skipped: string[] = [];
-
-    for (const [index, row] of dataRows.entries()) {
-      if (row.every(cell => !cell)) continue; // A blank line isn't a mistake
-      const rowNumber = index + 2; // As numbered in the spreadsheet, after the header
-      if (row.length < 11) {
-        skipped.push(`Row ${rowNumber}: some columns are missing`);
-        continue;
-      }
-
-      const [
-        date,
-        fajrStart,
-        fajrJamaat,
-        sunrise,
-        dhuhrStart,
-        dhuhrJamaat,
-        asrStart,
-        asrJamaat,
-        maghrib,
-        ishaStart,
-        ishaJamaat,
-      ] = row;
-
-      // Validate date format (DD/MM/YYYY)
-      if (!isRealDateKey(date)) {
-        skipped.push(`Row ${rowNumber}: "${date}" is not a date (use DD/MM/YYYY)`);
-        continue;
-      }
-
-      prayerTimesArray.push({
-        date,
-        times: {
-          fajrStart,
-          fajrJamaat,
-          sunrise,
-          dhuhrStart,
-          dhuhrJamaat,
-          asrStart,
-          asrJamaat,
-          maghrib,
-          ishaStart,
-          ishaJamaat,
-        },
-      });
-    }
-
-    await batchSavePrayerTimes(prayerTimesArray);
-
-    const today = sortableDate(getTodayDateString());
-    const checked = prayerTimesArray
-      .map(({ date, times }) => ({ date, messages: findTimeProblems(times).map(problem => problem.message) }))
-      .sort((a, b) => sortableDate(a.date).localeCompare(sortableDate(b.date)));
-    return {
-      success: prayerTimesArray.length,
-      failed: skipped.length,
-      problems: checked.filter(({ date, messages }) => messages.length > 0 && sortableDate(date) >= today),
-      skipped,
-      lastDate: checked.filter(({ messages }) => messages[0] !== 'No prayer times').at(-1)?.date ?? null,
-    };
-  } catch (error) {
-    console.error('Error syncing from CSV:', error);
-    throw new Error('Failed to sync prayer times from CSV');
   }
 }

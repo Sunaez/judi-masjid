@@ -1,6 +1,6 @@
 # Plan: a faster, easier admin area
 
-Status: **steps 1 and 2 are built** (bug fixes, and timetables that switch themselves). Steps 3 to 5 are not.
+Status: **steps 1 to 3 are built** (bug fixes, timetables that switch themselves, and the prayer times editor). Steps 4 and 5 are not.
 "What is wrong today" describes the code before step 1. Based on the code at `a31324b`, a read of the live data on
 31 December 2026, and running the current admin pages against a local copy of that data.
 
@@ -154,7 +154,7 @@ Cmd works in place of Ctrl on a Mac. Esc then Tab leaves the grid, so keyboard a
 - Only changed days are saved. If someone else changed one of those days since you opened it, you are asked first.
 - The button counts changes: **Save (3 days)**. Changed cells are marked until saved.
 - Unsaved work is kept in the browser, so a closed tab or lost connection doesn't lose a month of typing.
-- Existing checks stay (missing, wrong order). New check: a start time that jumps more than 10 minutes from the day before,
+- Existing checks stay (missing, wrong order). New check: a start time that jumps more than 15 minutes from the day before (tested on the 2026 times: it finds four jumps),
   except when the clocks change.
 
 ### How to build it
@@ -205,7 +205,7 @@ components so it can't look different.
 | 0 | Release the upload fix already on this branch, then upload January | Ready | December's image stays live until this is done |
 | 1 | Fix the bugs in the first two tables | **Done** | Two can put wrong or blank information on screen |
 | 2 | Timetable dates, autofill, automatic switching, Ramadan | **Done** | Needed before 1 February, and Ramadan on 8 February |
-| 3 | Prayer times editor | Large | Your most frequent job |
+| 3 | Prayer times editor | **Done** | Your most frequent job |
 | 4 | Messages: display support first, then the list and form | Large | Used less often |
 | 5 | New layout and Today page | Medium | Pages from 2 to 4 slot into it |
 

@@ -69,11 +69,18 @@ it('keeps unsaved donation and slideshow inputs when dashboard dialogs open and 
   await waitFor(() => expect(trigger).toHaveFocus())
 })
 
-it.each([['Sync prayer times', /Sync prayer times Import/], ['Manage timetables', /Manage timetables Upload/]])('opens and dismisses %s', async (title, name) => {
+it.each([['Manage timetables', /Manage timetables Upload/]])('opens and dismisses %s', async (title, name) => {
   const user = userEvent.setup()
   render(<ClientDashboard />)
   await user.click(screen.getByRole('button', { name }))
   expect(await screen.findByRole('dialog', { name: title })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: `Close ${title.toLowerCase()}` }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+})
+
+it('says when prayer times were typed but not saved', async () => {
+  localStorage.setItem('prayer-times-draft', JSON.stringify({ '01/02/2027': { maghrib: { value: '16:50', base: '' } } }))
+  render(<ClientDashboard />)
+  expect(await screen.findByRole('link', { name: /Prayer times 1 day not saved yet/ })).toHaveAttribute('href', '/admin/dashboard/prayer-times-editor')
+  localStorage.clear()
 })
