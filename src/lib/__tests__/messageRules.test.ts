@@ -1,5 +1,5 @@
 import type { ConditionData, MessageData } from '@/app/display/Components/Rotator/types'
-import { describeRules, groupPrayers, isMessageActive, isMessageDue, isShowable, londonDay, messageReference, rulesSentence, weatherMatches, type Moment } from '../messageRules'
+import { conditionalFirst, describeRules, groupPrayers, isMessageActive, isMessageDue, isShowable, londonDay, messageReference, rulesSentence, weatherMatches, type Moment } from '../messageRules'
 
 const today = '2027-01-29' // a Friday
 const moment: Moment = {
@@ -38,6 +38,18 @@ describe('when a message shows', () => {
     const broken = message({}, { type: 'time', entries: null } as unknown as ConditionData)
     expect(isMessageDue(broken, moment)).toBe(false)
     expect(isShowable(broken)).toBe(false)
+  })
+})
+
+describe('while a conditional message is due', () => {
+  const always = message(), dated = message({ endDate: '2027-02-13' }), everyDay = message({}, { type: 'day', entries: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] })
+  const onFriday = message({}, friday), cloudy = message({}, { type: 'weather', entries: [{ weather: 'Cloudy' }] })
+  it('shows only the conditional ones, all of them', () => {
+    expect(conditionalFirst([always, onFriday, dated, cloudy])).toEqual([onFriday, cloudy])
+  })
+  it('shows everything when none is, and does not count dates or every day as a condition', () => {
+    expect(conditionalFirst([always, { ...message({}, { type: 'normal' }) }, dated, everyDay])).toHaveLength(4)
+    expect(conditionalFirst([])).toEqual([])
   })
 })
 

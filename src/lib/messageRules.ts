@@ -85,6 +85,19 @@ export function isMessageDue(message: Message, moment: Moment): boolean {
     Array.isArray(message.conditions) && message.conditions.every(condition => conditionMatches(condition, moment))
 }
 
+/**
+ * Has a day, time, prayer or weather rule. Its first and last days don't count: a notice that runs
+ * for a month would hide every other message for that month.
+ */
+const isConditional = ({ conditions }: { conditions: ConditionData[] }) =>
+  conditions.some(condition => condition.type !== 'normal' && !(condition.type === 'day' && WEEKDAYS.every(day => condition.entries.includes(day))))
+
+/** While any conditional message is due, only the conditional ones show. `due` have all passed `isMessageDue`. */
+export function conditionalFirst<T extends { conditions: ConditionData[] }>(due: T[]): T[] {
+  const conditional = due.filter(isConditional)
+  return conditional.length > 0 ? conditional : due
+}
+
 /** False for a message the display skips because something in it is missing or unreadable. */
 export const isShowable = (message: Message) => isValidMessage(message) && message.conditions.every(isValidCondition)
 

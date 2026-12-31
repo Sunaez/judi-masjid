@@ -201,6 +201,7 @@ html.dark .admin-editor { --editor-unsaved: #f0c060; --editor-unsaved-bg: #4a3a1
 .message-search svg { position: absolute; left: 13px; top: 15px; color: var(--text-muted); pointer-events: none; }
 .message-search input { width: 100%; padding-left: 38px; }
 .message-count { margin-left: 4px; font-weight: 400; font-variant-numeric: tabular-nums; opacity: .75; }
+.message-paused { margin-bottom: 12px; padding: 8px 14px; border-left: 4px solid var(--accent-color); background: var(--surface-soft); font-size: .875rem; line-height: 1.6; }
 .message-list { border: 1px solid var(--border-color); border-radius: 12px; background: var(--surface); }
 .message-list li { display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(190px, 290px) 44px; align-items: center; gap: 0 16px; padding: 0 8px 0 14px; }
 .message-list li + li { border-top: 1px solid var(--border-color); }

@@ -216,6 +216,9 @@ Display faults found and fixed on the way:
 Announcements get every other message turn on the display, going in order if there are several. Verses and hadith are picked at
 random for the turns between.
 
+While a message with a day, time, prayer or weather rule is due, only messages with such a rule show; the rest are paused. First
+and last days on their own don't count as a rule for this.
+
 ## Order
 
 | Step | What | Size | Why here |

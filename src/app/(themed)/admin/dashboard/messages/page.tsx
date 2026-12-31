@@ -5,11 +5,11 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import { Copy, Ellipsis, MessageSquarePlus, Pencil, Play, Search, Trash2 } from 'lucide-react'
-import useValidMessages from '@/app/display/Components/Rotator/Conditions'
+import { useDueMessages } from '@/app/display/Components/Rotator/Conditions'
 import { useWeather } from '@/app/hooks/useWeather'
 import { deleteMessage, setMessageEnabled, subscribeMessages, type SavedMessage } from '@/lib/firebase/messages'
 import { getPrayerTimesByDate, getTodayDateString } from '@/lib/firebase/prayerTimes'
-import { describeRules, isShowable, KIND_NAMES, londonDay, messageReference, messageText, rulesSentence } from '@/lib/messageRules'
+import { conditionalFirst, describeRules, isShowable, KIND_NAMES, londonDay, messageReference, messageText, rulesSentence } from '@/lib/messageRules'
 import type { PrayerTimes } from '@/lib/normalizePrayerTimes'
 import { tidyVerseText } from '@/lib/quranSurahs'
 import { recoveringSubscription } from '@/lib/recoveringSubscription'
@@ -20,12 +20,12 @@ import { MESSAGES_PATH } from './MessageForm'
 import Switch from './Switch'
 import TvPreview from './TvPreview'
 
-type Status = 'now' | 'scheduled' | 'off' | 'ended' | 'broken'
-const STATUS_NAMES: Record<Status, string> = { now: 'Showing now', scheduled: 'Scheduled', off: 'Off', ended: 'Ended', broken: 'Can’t be shown: edit and save it' }
+type Status = 'now' | 'paused' | 'scheduled' | 'off' | 'ended' | 'broken'
+const STATUS_NAMES: Record<Status, string> = { now: 'Showing now', paused: 'Paused for now', scheduled: 'Scheduled', off: 'Off', ended: 'Ended', broken: 'Can’t be shown: edit and save it' }
 const FILTERS: { name: string; statuses: Status[] | null }[] = [
   { name: 'All', statuses: null },
   { name: 'Showing now', statuses: ['now'] },
-  { name: 'Scheduled', statuses: ['scheduled'] },
+  { name: 'Scheduled', statuses: ['scheduled', 'paused'] },
   { name: 'Off', statuses: ['off', 'ended', 'broken'] },
 ]
 const PRAYER_REFRESH_MS = 15 * 60_000
@@ -70,15 +70,17 @@ export default function MessagesPage() {
 
   // The display's own check, so "Showing now" is what the TV would pick from at this minute.
   const all = useMemo(() => messages ?? [], [messages])
-  const showing = useValidMessages(all, useTodaysTimes(), useWeather().weather?.condition ?? null)
+  const due = useDueMessages(all, useTodaysTimes(), useWeather().weather?.condition ?? null)
   const today = londonDay()
   const rows = useMemo(() => {
-    const now = new Set(showing.map(({ id }) => id))
+    const dueNow = new Set(due.map(({ id }) => id))
+    const now = new Set(conditionalFirst(due).map(({ id }) => id))
     return all.map(message => {
       const status: Status = !isShowable(message) ? 'broken'
         : message.enabled === false ? 'off'
         : message.endDate && message.endDate < today ? 'ended'
-        : now.has(message.id) ? 'now' : 'scheduled'
+        : now.has(message.id) ? 'now'
+        : dueNow.has(message.id) ? 'paused' : 'scheduled'
       const { arabic, english: original } = messageText(message)
       const english = message.sourceType === 'quran' ? tidyVerseText(original) : original
       const kind = KIND_NAMES[message.sourceType] ?? 'Message'
@@ -86,11 +88,13 @@ export default function MessagesPage() {
       const rule = status === 'broken' ? '' : describeRules(message, today)
       return { message, status, kind, reference, rule, text: (english || arabic).replace(/\s+/g, ' '), name: reference || (english || arabic).slice(0, 60) || kind, words: searchable([kind, reference, rule, english, arabic].join(' ')) }
     })
-  }, [all, showing, today])
+  }, [all, due, today])
 
   const wanted = searchable(search)
   const found = rows.filter(({ words }) => words.includes(wanted))
   const shown = found.filter(({ status }) => !filter.statuses || filter.statuses.includes(status))
+
+  const paused = rows.filter(({ status }) => status === 'paused').length
 
   const report = (error: unknown, fallback: string) => {
     console.error(fallback, error)
@@ -134,6 +138,7 @@ export default function MessagesPage() {
             ))}
           </div>
         </div>
+        {paused > 0 && <p className="message-paused" role="status">A message with a rule is showing, so the {paused} without one {paused === 1 ? 'is' : 'are'} paused until it finishes.</p>}
         {failed && <p role="alert" className="message-problems">The messages could not be loaded. Trying again by itself.</p>}
         {!messages && !failed && <div className="admin-loading" role="status">Loading messages…</div>}
         {messages && shown.length === 0 && (
