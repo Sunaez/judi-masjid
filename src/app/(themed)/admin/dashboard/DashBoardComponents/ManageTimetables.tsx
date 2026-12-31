@@ -250,7 +250,7 @@ export default function ManageTimetables({
         </div>
         {!t.url && (
           <p className="mt-2 text-xs text-[var(--text-muted)]">
-            Older upload, stored in the database. It still works on the website; the migration script moves it to Storage.
+            Stored in the database. It works on the website as normal.
           </p>
         )}
 
