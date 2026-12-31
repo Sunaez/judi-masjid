@@ -1,6 +1,6 @@
 # Plan: a faster, easier admin area
 
-Status: **steps 1 to 4 are built** (bug fixes, timetables that switch themselves, the prayer times editor, and messages). Step 5 is not.
+Status: **all five steps are built** (bug fixes, timetables that switch themselves, the prayer times editor, messages, and the new layout).
 "What is wrong today" describes the code before step 1. Based on the code at `a31324b`, a read of the live data on
 31 December 2026, and running the current admin pages against a local copy of that data.
 
@@ -49,7 +49,7 @@ Replace the long dashboard and its pop-ups with five pages, each with its own ad
 - **Today** (home): today's times, which timetable is live, what the display is showing, and shortcuts.
 - **Settings:** Jumu'ah, slideshow and donations.
 - Plain and compact: small headings, white background, no landing-page effects. On a phone the menu moves to the bottom.
-- Month tabs show ✓ (complete), a count of missing days, or – (empty). The missing-times warning you had removed
+- Month tabs show ✓ (complete), the number of days still to fill in, or – (empty). Past months only ever show ✓. The missing-times warning you had removed
   from the dashboard does **not** come back.
 
 ## 2. Timetables that switch themselves
@@ -228,7 +228,7 @@ and last days on their own don't count as a rule for this.
 | 2 | Timetable dates, autofill, automatic switching, Ramadan | **Done** | Needed before 1 February, and Ramadan on 8 February |
 | 3 | Prayer times editor | **Done** | Your most frequent job |
 | 4 | Messages: display support first, then the list and form | **Done** | Used less often |
-| 5 | New layout and Today page | Medium | Pages from 2 to 4 slot into it |
+| 5 | New layout and Today page | **Done** | Pages from 2 to 4 slot into it |
 
 Each step is its own pull request and works without the later ones.
 

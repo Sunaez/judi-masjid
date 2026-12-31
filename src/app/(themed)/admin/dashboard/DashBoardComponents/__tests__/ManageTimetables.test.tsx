@@ -11,7 +11,7 @@ jest.mock('@/lib/firebase/timetableStorage', () => ({
 }))
 
 const december = { id: 'dec', label: 'December 2026 Timetable', originalName: 'dec.jpg', size: 1, archived: false }
-const props = { onClose: jest.fn(), setClosing: jest.fn(), onSuccess: jest.fn(), onError: jest.fn() }
+const props = { onSuccess: jest.fn(), onError: jest.fn() }
 
 async function open(now: string, ...timetables: object[]) {
   jest.useFakeTimers({ advanceTimers: true, now: new Date(now) })

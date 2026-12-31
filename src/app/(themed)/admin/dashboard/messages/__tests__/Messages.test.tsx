@@ -8,7 +8,6 @@ import MessageForm from '../MessageForm'
 
 const mockPush = jest.fn()
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush }) }))
-jest.mock('../../../AdminComponents/NavBar', () => ({ __esModule: true, default: () => null }))
 jest.mock('@/app/hooks/useWeather', () => ({ useWeather: () => ({ weather: { condition: 'Rain' } }) }))
 jest.mock('@/lib/firebase/prayerTimes', () => ({ getPrayerTimesByDate: jest.fn(async () => null), getTodayDateString: () => '29/01/2027' }))
 jest.mock('@/lib/firebase/messages', () => ({ subscribeMessages: jest.fn(), saveMessage: jest.fn(async () => 'id'), setMessageEnabled: jest.fn(async () => {}), deleteMessage: jest.fn() }))

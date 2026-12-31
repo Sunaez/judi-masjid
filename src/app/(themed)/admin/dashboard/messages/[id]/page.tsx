@@ -5,7 +5,6 @@ import Link from 'next/link'
 import { useParams, useSearchParams } from 'next/navigation'
 import { getMessage } from '@/lib/firebase/messages'
 import { draftFrom, newDraft, type MessageDraft } from '@/lib/messageDraft'
-import NavBar from '../../../AdminComponents/NavBar'
 import MessageForm, { MESSAGES_PATH } from '../MessageForm'
 
 /** /messages/new, /messages/new?from=ID for a copy, or /messages/ID. */
@@ -34,7 +33,6 @@ export default function MessagePage() {
 
   return (
     <>
-      <NavBar />
       {loaded?.key === draftKey ? <MessageForm key={draftKey} id={isNew ? null : id} draftKey={draftKey} initial={loaded.draft} /> : (
         <main id="admin-main" tabIndex={-1} className="admin-main message-editor">
           {problem === null && <div className="admin-loading" role="status">Loading the message…</div>}

@@ -5,20 +5,16 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import { Copy, Ellipsis, MessageSquarePlus, Pencil, Play, Search, Trash2 } from 'lucide-react'
-import { useDueMessages } from '@/app/display/Components/Rotator/Conditions'
-import { useWeather } from '@/app/hooks/useWeather'
-import { deleteMessage, setMessageEnabled, subscribeMessages, type SavedMessage } from '@/lib/firebase/messages'
-import { getPrayerTimesByDate, getTodayDateString } from '@/lib/firebase/prayerTimes'
-import { conditionalFirst, describeRules, isShowable, KIND_NAMES, londonDay, messageReference, messageText, rulesSentence } from '@/lib/messageRules'
-import type { PrayerTimes } from '@/lib/normalizePrayerTimes'
+import { deleteMessage, setMessageEnabled, type SavedMessage } from '@/lib/firebase/messages'
+import { describeRules, isShowable, KIND_NAMES, londonDay, messageReference, messageText, rulesSentence } from '@/lib/messageRules'
 import { tidyVerseText } from '@/lib/quranSurahs'
-import { recoveringSubscription } from '@/lib/recoveringSubscription'
 import AdminDialog from '../../AdminComponents/AdminDialog'
-import NavBar from '../../AdminComponents/NavBar'
 import Notification from '../DashBoardComponents/Notification'
 import { MESSAGES_PATH } from './MessageForm'
+import { useNow, useTodaysTimes } from '../useTodaysTimes'
 import Switch from './Switch'
 import TvPreview from './TvPreview'
+import { useMessagesNow } from './useMessagesNow'
 
 type Status = 'now' | 'paused' | 'scheduled' | 'off' | 'ended' | 'broken'
 const STATUS_NAMES: Record<Status, string> = { now: 'Showing now', paused: 'Paused for now', scheduled: 'Scheduled', off: 'Off', ended: 'Ended', broken: 'Can’t be shown: edit and save it' }
@@ -28,39 +24,15 @@ const FILTERS: { name: string; statuses: Status[] | null }[] = [
   { name: 'Scheduled', statuses: ['scheduled', 'paused'] },
   { name: 'Off', statuses: ['off', 'ended', 'broken'] },
 ]
-const PRAYER_REFRESH_MS = 15 * 60_000
-
-function useTodaysTimes(): PrayerTimes | null {
-  const [times, setTimes] = useState<PrayerTimes | null>(null)
-  useEffect(() => {
-    let stopped = false
-    const load = () => getPrayerTimesByDate(getTodayDateString()).then(
-      found => { if (!stopped) setTimes(found) },
-      error => console.error('Could not load today’s times:', error),
-    )
-    void load()
-    const timer = setInterval(load, PRAYER_REFRESH_MS)
-    return () => { stopped = true; clearInterval(timer) }
-  }, [])
-  return times
-}
-
 /** Plain letters only, so "quran", "Qur’an" and "al-kahf", "Al Kahf" find each other. */
 const searchable = (text: string) => text.normalize('NFD').replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase()
 
 export default function MessagesPage() {
   const router = useRouter()
-  const [messages, setMessages] = useState<SavedMessage[] | null>(null)
-  const [failed, setFailed] = useState(false)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState(FILTERS[0])
   const [previewing, setPreviewing] = useState<SavedMessage | null>(null)
   const [toast, setToast] = useState<{ type: 'success' | 'error' | 'delete'; message: string; undo?: () => Promise<void> } | null>(null)
-
-  useEffect(() => recoveringSubscription<SavedMessage[]>(subscribeMessages, next => { setMessages(next); setFailed(false) }, error => {
-    console.error('Could not load the messages:', error)
-    setFailed(true)
-  }), [])
 
   useEffect(() => {
     if (!new URLSearchParams(window.location.search).has('saved')) return
@@ -68,19 +40,16 @@ export default function MessagesPage() {
     window.history.replaceState(null, '', window.location.pathname)
   }, [])
 
-  // The display's own check, so "Showing now" is what the TV would pick from at this minute.
-  const all = useMemo(() => messages ?? [], [messages])
-  const due = useDueMessages(all, useTodaysTimes(), useWeather().weather?.condition ?? null)
-  const today = londonDay()
+  const now = useNow()
+  const { messages, failed, showing, paused } = useMessagesNow(useTodaysTimes(now).times)
+  const today = londonDay(now)
   const rows = useMemo(() => {
-    const dueNow = new Set(due.map(({ id }) => id))
-    const now = new Set(conditionalFirst(due).map(({ id }) => id))
-    return all.map(message => {
+    return (messages ?? []).map(message => {
       const status: Status = !isShowable(message) ? 'broken'
         : message.enabled === false ? 'off'
         : message.endDate && message.endDate < today ? 'ended'
-        : now.has(message.id) ? 'now'
-        : dueNow.has(message.id) ? 'paused' : 'scheduled'
+        : showing.includes(message) ? 'now'
+        : paused.includes(message) ? 'paused' : 'scheduled'
       const { arabic, english: original } = messageText(message)
       const english = message.sourceType === 'quran' ? tidyVerseText(original) : original
       const kind = KIND_NAMES[message.sourceType] ?? 'Message'
@@ -88,13 +57,11 @@ export default function MessagesPage() {
       const rule = status === 'broken' ? '' : describeRules(message, today)
       return { message, status, kind, reference, rule, text: (english || arabic).replace(/\s+/g, ' '), name: reference || (english || arabic).slice(0, 60) || kind, words: searchable([kind, reference, rule, english, arabic].join(' ')) }
     })
-  }, [all, due, today])
+  }, [messages, showing, paused, today])
 
   const wanted = searchable(search)
   const found = rows.filter(({ words }) => words.includes(wanted))
   const shown = found.filter(({ status }) => !filter.statuses || filter.statuses.includes(status))
-
-  const paused = rows.filter(({ status }) => status === 'paused').length
 
   const report = (error: unknown, fallback: string) => {
     console.error(fallback, error)
@@ -120,7 +87,6 @@ export default function MessagesPage() {
 
   return (
     <>
-      <NavBar />
       <main id="admin-main" tabIndex={-1} className="admin-main admin-editor">
         <div className="editor-heading">
           <h1>Messages</h1>
@@ -138,7 +104,7 @@ export default function MessagesPage() {
             ))}
           </div>
         </div>
-        {paused > 0 && <p className="message-paused" role="status">A message with a rule is showing, so the {paused} without one {paused === 1 ? 'is' : 'are'} paused until it finishes.</p>}
+        {paused.length > 0 && <p className="message-paused" role="status">A message with a rule is showing, so the {paused.length} without one {paused.length === 1 ? 'is' : 'are'} paused until it finishes.</p>}
         {failed && <p role="alert" className="message-problems">The messages could not be loaded. Trying again by itself.</p>}
         {!messages && !failed && <div className="admin-loading" role="status">Loading messages…</div>}
         {messages && shown.length === 0 && (

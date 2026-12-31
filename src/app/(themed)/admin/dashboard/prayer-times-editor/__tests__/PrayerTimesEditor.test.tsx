@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event'
 import PrayerTimesEditor from '../page'
 import { batchSavePrayerTimes, getPrayerTimesByMonth } from '@/lib/firebase/prayerTimes'
 
-jest.mock('../../../AdminComponents/NavBar', () => ({ __esModule: true, default: () => null }))
 jest.mock('@/lib/firebase/prayerTimes', () => ({ getPrayerTimesByMonth: jest.fn(), batchSavePrayerTimes: jest.fn() }))
 
 const full = { fajrStart: '06:30', fajrJamaat: '7:00', sunrise: '8:19', dhuhrStart: '12:11', dhuhrJamaat: '12:45', asrStart: '13:47', asrJamaat: '14:30', maghrib: '16:03', ishaStart: '17:33', ishaJamaat: '18:00' }
@@ -42,6 +41,29 @@ it('opens this month early in the month and next month later on, with every day 
   expect(screen.getByRole('rowheader', { name: 'Sunday 10 January, today' })).toBeInTheDocument()
   // Ready at the first empty time.
   expect(screen.getByRole('textbox')).toHaveAccessibleName('Fajr start, Sunday 3 January')
+})
+
+it('marks the month tabs: complete, days to fill in, or empty', async () => {
+  stored['2027-02'] = Array.from({ length: 28 }, (_, i) => ({ ...full, date: `${String(i + 1).padStart(2, '0')}/02/2027` }))
+  stored['2027-03'] = [{ ...full, date: '01/03/2027' }]
+  await open()
+  expect(await screen.findByRole('button', { name: 'February 2027, complete' })).toHaveTextContent('Feb✓')
+  expect(screen.getByRole('button', { name: 'March 2027, 30 days to fill in' })).toHaveTextContent('Mar30')
+  expect(screen.getByRole('button', { name: 'April 2027, empty' })).toHaveTextContent('Apr–')
+  // Last year is over: its gaps are not counted.
+  await user.click(screen.getByRole('button', { name: 'Go to 2026' }))
+  await user.click(await screen.findByRole('button', { name: 'December 2026' }))
+  expect(await screen.findByRole('heading', { name: 'December 2026' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'December 2026' })).toHaveTextContent(/^Dec$/)
+})
+
+it('opens on today from the Today page, even late in the month', async () => {
+  jest.setSystemTime(new Date('2027-01-20T12:00:00Z'))
+  window.history.replaceState(null, '', '/admin/dashboard/prayer-times-editor?today')
+  await open()
+  expect(screen.getByRole('heading', { name: 'January 2027' })).toBeInTheDocument()
+  expect(screen.getByRole('textbox')).toHaveAccessibleName('Fajr start, Wednesday 20 January')
+  window.history.replaceState(null, '', '/')
 })
 
 it('opens next month from the 16th', async () => {
@@ -135,9 +157,9 @@ it('saves only the days that changed, and keeps unsaved work in another month', 
   await open()
   click(1, 6)
   await user.keyboard('245')
-  await user.click(screen.getByRole('button', { name: 'February 2027' }))
+  await user.click(screen.getByRole('button', { name: /^February 2027/ }))
   await waitFor(() => expect(screen.getByRole('heading', { name: 'February 2027' })).toBeInTheDocument())
-  expect(screen.getByRole('button', { name: 'January 2027, unsaved changes' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'January 2027, 22 days to fill in, unsaved changes' })).toBeInTheDocument()
   await user.keyboard('{Control>}s{/Control}')
   await waitFor(() => expect(batchSavePrayerTimes).toHaveBeenCalledWith([{ date: '01/01/2027', times: { ...full, asrJamaat: '14:45' } }], []))
   await waitFor(() => expect(saveButton()).toHaveTextContent('Saved'))
@@ -214,7 +236,7 @@ it("keeps someone else's changes to other times, and asks when the same time was
 
 it("fills jama'at times from last month's, with a change part-way", async () => {
   await open()
-  await user.click(screen.getByRole('button', { name: 'February 2027' }))
+  await user.click(screen.getByRole('button', { name: /^February 2027/ }))
   await waitFor(() => expect(screen.getAllByRole('rowheader')).toHaveLength(28))
   await user.click(screen.getByRole('button', { name: "Fill jama'at" }))
   const dialog = within(await screen.findByRole('dialog'))

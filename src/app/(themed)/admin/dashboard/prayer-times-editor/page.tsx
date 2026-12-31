@@ -8,7 +8,6 @@ import { PRAYER_TIME_KEYS } from '@/lib/normalizePrayerTimes'
 import { findJumps, findTimeProblems, hasAnyTime, TIME_LABELS, type DateProblems, type TimeProblem } from '@/lib/prayerTimeChecks'
 import { monthDates, monthOfDate, shiftMonth, type CellChange, type TimeKey } from '@/lib/timetableGrid'
 import AdminDialog from '../../AdminComponents/AdminDialog'
-import NavBar from '../../AdminComponents/NavBar'
 import Notification from '../DashBoardComponents/Notification'
 import DayForm from './DayForm'
 import FillJamaat from './FillJamaat'
@@ -79,6 +78,7 @@ export default function PrayerTimesEditorPage() {
   const unsavedDates = Object.keys(edits)
   const unsavedMonths = new Set(unsavedDates.map(monthOfDate))
   const isLoaded = Boolean(saved[month])
+  const [year, monthNumber] = month.split('-').map(Number)
 
   // The month before is needed too: its last days are compared with the 1st, and its jama'at times carry on.
   const needed = [...new Set([month, ...unsavedMonths].flatMap(item => [shiftMonth(item, -1), item]))].sort().join()
@@ -91,6 +91,25 @@ export default function PrayerTimesEditorPage() {
     }
   }, [loadMonths, needed, month])
   useEffect(() => { void load() }, [load])
+
+  // The rest of the year follows, for the marks on the tabs. Without it the tabs just have no marks.
+  useEffect(() => {
+    if (!isLoaded) return
+    loadMonths(MONTH_NAMES.map((_, index) => `${year}-${String(index + 1).padStart(2, '0')}`)).catch(() => {})
+  }, [isLoaded, loadMonths, year])
+
+  /** How many days of a month still need a time, from today on; null until it is loaded. */
+  const missingDays = useMemo(() => Object.fromEntries(MONTH_NAMES.map((_, index) => {
+    const item = `${year}-${String(index + 1).padStart(2, '0')}`
+    if (!saved[item]) return [item, null]
+    const dates = monthDates(item)
+    const timesIn = (date: string) => PRAYER_TIME_KEYS.filter(key => edits[date]?.[key]?.value ?? saved[item][date]?.[key]).length
+    const isMissing = (date: string) => timesIn(date) < PRAYER_TIME_KEYS.length
+    const coming = dates.filter(date => sortable(date) >= sortable(today))
+    // A past month is only marked when it is complete; there is nothing left to do in it.
+    if (coming.length === 0) return [item, dates.some(isMissing) ? null : { missing: 0, isEmpty: false }]
+    return [item, { missing: coming.filter(isMissing).length, isEmpty: !dates.some(timesIn) }]
+  })) as Record<string, { missing: number; isEmpty: boolean } | null>, [saved, edits, year, today])
 
   useEffect(() => {
     if (unsavedDates.length === 0) return
@@ -134,6 +153,10 @@ export default function PrayerTimesEditorPage() {
     grid.current?.goTo(pending.current.date, pending.current.key)
     pending.current = null
   }, [month, isLoaded])
+
+  // "Edit" on the Today page opens this month, at today.
+  const showToday = useRef(() => show({ date: today, key: 'fajrStart' }))
+  useEffect(() => { if (new URLSearchParams(window.location.search).has('today')) showToday.current() }, [])
 
   const onActive = useCallback((date: string, key: TimeKey) => setActive(current => (current?.date === date && current.key === key ? current : { date, key })), [])
 
@@ -211,7 +234,6 @@ export default function PrayerTimesEditorPage() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [hasDialog])
 
-  const [year, monthNumber] = month.split('-').map(Number)
   const activeDate = active && monthOfDate(active.date) === month ? active.date : days.find(day => day.isToday)?.date ?? days[0].date
   const activeProblem = active && isLoaded && monthOfDate(active.date) === month ? problemOf(active.date, active.key) : undefined
   const activeEdit = active ? edits[active.date]?.[active.key] : undefined
@@ -221,7 +243,6 @@ export default function PrayerTimesEditorPage() {
 
   return (
     <>
-      <NavBar />
       <main id="admin-main" tabIndex={-1} className="admin-main admin-editor">
         <div className="editor-heading">
           <h1>{monthName(month)}</h1>
@@ -244,9 +265,13 @@ export default function PrayerTimesEditorPage() {
             {MONTH_NAMES.map((name, index) => {
               const item = `${year}-${String(index + 1).padStart(2, '0')}`
               const unsaved = unsavedMonths.has(item)
+              const mark = missingDays[item]
+              const state = !mark ? '' : mark.missing === 0 ? ', complete' : mark.isEmpty ? ', empty' : `, ${plural(mark.missing, 'day')} to fill in`
               return (
                 <button key={item} type="button" aria-current={index + 1 === monthNumber ? 'true' : undefined} data-unsaved={unsaved || undefined}
-                  aria-label={`${monthName(item)}${unsaved ? ', unsaved changes' : ''}`} onClick={() => setMonth(item)}>{name}</button>
+                  aria-label={`${monthName(item)}${state}${unsaved ? ', unsaved changes' : ''}`} onClick={() => setMonth(item)}>
+                  <span>{name}{mark && <small>{mark.missing === 0 ? '✓' : mark.isEmpty ? '–' : mark.missing}</small>}</span>
+                </button>
               )
             })}
           </div>

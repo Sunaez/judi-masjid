@@ -33,8 +33,6 @@ import {
 } from '@/lib/timetableSchedule';
 
 interface ManageTimetablesProps {
-  onClose: () => void;
-  setClosing: (val: boolean) => void;
   onSuccess: (message: string) => void;
   onError: (message: string) => void;
 }
@@ -63,7 +61,7 @@ function describe(period: TimetablePeriod, today: string): string {
   return period.startDate <= today ? `Shows on the website straight away. ${until}` : `Shows by itself from midnight on ${longDate(period.startDate)}. ${until}`;
 }
 
-export default function ManageTimetables({ onClose, setClosing, onSuccess, onError }: ManageTimetablesProps) {
+export default function ManageTimetables({ onSuccess, onError }: ManageTimetablesProps) {
   const [today] = useState(() => mosqueToday());
   const [timetables, setTimetables] = useState<TimetableFile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -79,7 +77,12 @@ export default function ManageTimetables({ onClose, setClosing, onSuccess, onErr
   const chosenPeriod = useRef<TimetablePeriod | null>(null);
   const saving = progress !== null;
 
-  useEffect(() => { setClosing(saving); }, [saving, setClosing]);
+  useEffect(() => {
+    if (!saving) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [saving]);
   const previewUrl = draft?.previewUrl;
   useEffect(() => () => { if (previewUrl?.startsWith('blob:')) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
 
@@ -297,7 +300,7 @@ export default function ManageTimetables({ onClose, setClosing, onSuccess, onErr
       )}
 
       <section aria-labelledby="timetable-schedule">
-        <div className="admin-section-heading"><h3 id="timetable-schedule">Schedule</h3><span>The website changes over by itself at midnight</span></div>
+        <div className="admin-section-heading"><h2 id="timetable-schedule">Schedule</h2><span>The website changes over by itself at midnight</span></div>
         <ul className="admin-timetable-list">
           {undated.map(timetable => row(timetable, 'Not shown: needs dates', 'attention'))}
           {slots.map(slot => slot.timetable ? row(slot.timetable, ...statusOf(slot.timetable, slot)) : (
@@ -325,10 +328,6 @@ export default function ManageTimetables({ onClose, setClosing, onSuccess, onErr
           <ul className="admin-timetable-list">{past.map(timetable => row(timetable, 'Ended'))}{archived.map(timetable => row(timetable, 'Archived'))}</ul>
         </details>
       )}
-
-      <div className="flex justify-end">
-        <button type="button" className="aero-button aero-button-secondary" disabled={saving} onClick={onClose}>Close</button>
-      </div>
 
       {preview && (
         <AdminDialog open onClose={() => setPreview(null)} title={preview.label} wide>
