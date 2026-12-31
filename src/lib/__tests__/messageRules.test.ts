@@ -29,6 +29,27 @@ describe('when a message shows', () => {
     expect(isMessageDue(message({}, friday, { type: 'time', entries: [{ from: '13:00', to: '14:00' }] }), moment)).toBe(true)
     expect(isMessageDue(message({}, friday, { type: 'time', entries: [{ from: '18:00', to: '19:00' }] }), moment)).toBe(false)
   })
+  describe('with a day, a time, a prayer and the weather', () => {
+    const rules: ConditionData[] = [
+      friday,
+      { type: 'time', entries: [{ from: '13:00', to: '14:00' }] },
+      { type: 'prayer', entries: [{ name: 'Dhuhr', when: 'after', duration: 10 }] },
+      { type: 'weather', entries: [{ weather: 'Cloudy' }] },
+    ]
+    const all = message({}, ...rules), always = message()
+    const showingAt = (now: Moment) => conditionalFirst([all, always].filter(item => isMessageDue(item, now)))
+    it('shows when all four are true, and pauses the rest', () => {
+      expect(showingAt(moment)).toEqual([all])
+    })
+    it.each<[string, Partial<Moment>]>([
+      ['day', { weekday: 'Thursday' }],
+      ['time', { minute: 12 * 60 + 59, prayerTimes: { ...moment.prayerTimes!, dhuhrJamaat: '12:55' } }],
+      ['prayer', { minute: 13 * 60 + 30 }],
+      ['weather', { weather: 'Rain' }],
+    ])('stays off, and pauses nothing, when only the %s is wrong', (_, change) => {
+      expect(showingAt({ ...moment, ...change })).toEqual([always])
+    })
+  })
   it('counts from the jama’at time', () => {
     const after = (duration: number): ConditionData => ({ type: 'prayer', entries: [{ name: 'Dhuhr', when: 'after', duration }] })
     expect(isMessageDue(message({}, after(5)), moment)).toBe(true)
