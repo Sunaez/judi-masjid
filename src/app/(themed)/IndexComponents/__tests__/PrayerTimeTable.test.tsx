@@ -39,7 +39,10 @@ let mockError: string | null = null
 let mockTimes: Record<string, string | null> | null = basePrayerTimes
 let mockDayMissing = false
 let mockTimesDate = '18/02/2026'
-let mockTimetable: { label: string; fileName: string; version: string } | null = null
+let mockTimetables: object[] = []
+const february = { kind: 'month', startDate: '2026-02-01', endDate: '2026-02-28', label: 'February 2026', fileName: 'February 2026 Timetable.jpg', version: 'abc123' }
+const ramadan = { kind: 'ramadan', startDate: '2026-02-18', endDate: '2026-03-19', label: 'Ramadan 2026 timetable', fileName: 'R.jpg', version: 'ram1' }
+const march = { kind: 'month', startDate: '2026-03-01', endDate: '2026-03-31', label: 'March 2026', fileName: 'March.jpg', version: 'mar1' }
 
 jest.mock('../../../display/context/PrayerTimesContext', () => ({
   usePrayerTimesContext: () => ({
@@ -47,7 +50,7 @@ jest.mock('../../../display/context/PrayerTimesContext', () => ({
     isDayMissing: mockDayMissing,
     timesDate: mockTimesDate,
     jumuahTimes: { winter: '12:45', summer: '13:30' },
-    timetable: mockTimetable,
+    timetables: mockTimetables,
     isLoading: false,
     error: mockError,
     isRamadan: mockIsRamadan,
@@ -65,7 +68,7 @@ describe('PrayerTimeTable', () => {
     jest.setSystemTime(new Date('2026-02-18T12:00:00'))
     mockIsRamadan = false
     mockTimesDate = '18/02/2026'
-    mockTimetable = null
+    mockTimetables = []
     mockError = null
     mockTimes = basePrayerTimes
     mockDayMissing = false
@@ -95,30 +98,30 @@ describe('PrayerTimeTable', () => {
   })
 
   it('links to /timetable for the published timetable, old upload or new', () => {
-    mockTimetable = { label: 'December 2026', fileName: 'December 2026 Timetable.jpg', version: 'abc123' }
+    mockTimetables = [february]
     render(<PrayerTimeTable />)
-    const download = screen.getByText(/Download December 2026$/).closest('a')
+    const download = screen.getByText(/Download February 2026$/).closest('a')
     expect(download).toHaveAttribute('href', '/timetable?v=abc123&download=1')
-    expect(download).toHaveAttribute('download', 'December 2026 Timetable.jpg')
+    expect(download).toHaveAttribute('download', 'February 2026 Timetable.jpg')
     expect(global.fetch).not.toHaveBeenCalled()
   })
 
   it('previews the timetable in a dialog with a full-size link', async () => {
-    mockTimetable = { label: 'December 2026', fileName: 'December 2026 Timetable.jpg', version: 'abc123' }
+    mockTimetables = [february]
     render(<PrayerTimeTable />)
     await act(async () => { screen.getByRole('button', { name: /View timetable/i }).click() })
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
-    expect(screen.getByAltText('December 2026')).toHaveAttribute('src', '/timetable?v=abc123')
+    expect(screen.getByAltText('February 2026')).toHaveAttribute('src', '/timetable?v=abc123')
     expect(screen.getByRole('link', { name: /Open full size/i })).toHaveAttribute('href', '/timetable?v=abc123')
   })
 
   it("still offers the timetable when today's times fail to load", () => {
     mockError = 'offline'
     mockTimes = null
-    mockTimetable = { label: 'December 2026', fileName: 'December 2026 Timetable.jpg', version: 'abc123' }
+    mockTimetables = [february]
     render(<PrayerTimeTable />)
     expect(screen.getByText('Failed to load prayer times')).toBeInTheDocument()
-    expect(screen.getByText(/Download December 2026$/).closest('a')).toHaveAttribute('href', '/timetable?v=abc123&download=1')
+    expect(screen.getByText(/Download February 2026$/).closest('a')).toHaveAttribute('href', '/timetable?v=abc123&download=1')
   })
 
   it('keeps showing loaded times when a refresh fails', () => {
@@ -156,6 +159,42 @@ describe('PrayerTimeTable', () => {
     expect(downloads).toHaveLength(1)
     expect(downloads[0]).toHaveAttribute('href', '/Timetables/R-2026.jpg')
     expect(screen.getByAltText('Ramadan 2026 timetable')).toHaveAttribute('src', '/Timetables/R-2026.jpg')
+  })
+
+  it('changes to the next month at midnight on a page left open', () => {
+    jest.setSystemTime(new Date('2026-02-28T23:58:00Z'))
+    mockTimesDate = '28/02/2026'
+    mockTimetables = [march, february]
+    render(<PrayerTimeTable />)
+    expect(screen.getByText('Download February 2026')).toBeInTheDocument()
+    act(() => { jest.advanceTimersByTime(3 * 60_000) })
+    expect(screen.getByText('Download March 2026').closest('a')).toHaveAttribute('href', '/timetable?v=mar1&download=1')
+    expect(screen.queryByText('Download February 2026')).not.toBeInTheDocument()
+  })
+
+  it('never shows another month when this one has no timetable', async () => {
+    global.fetch = jest.fn(() => Promise.resolve({ ok: false })) as unknown as typeof fetch
+    mockTimetables = [march]
+    render(<PrayerTimeTable />)
+    await act(async () => { await Promise.resolve() })
+    expect(screen.queryByText(/Download/)).not.toBeInTheDocument()
+  })
+
+  it("puts the Ramadan timetable first in Ramadan, with the month's as a second link", () => {
+    mockIsRamadan = true
+    mockTimetables = [february, ramadan]
+    render(<PrayerTimeTable />)
+    expect(screen.getByText('Download Ramadan 2026 timetable').closest('a')).toHaveAttribute('href', '/timetable?v=ram1&download=1')
+    expect(screen.getByAltText('Ramadan 2026 timetable')).toHaveAttribute('src', '/timetable?v=ram1')
+    expect(screen.getByRole('link', { name: /Also see the February 2026/ })).toHaveAttribute('href', '/timetable?v=abc123')
+  })
+
+  it("does not call a month's timetable the Ramadan one", () => {
+    mockIsRamadan = true
+    mockTimetables = [february]
+    render(<PrayerTimeTable />)
+    expect(screen.getByText('Ramadan Mubarak')).toBeInTheDocument()
+    expect(screen.queryByText(/The Ramadan timetable is below/)).not.toBeInTheDocument()
   })
 
   it('shows the Gregorian and Islamic date of the times shown', () => {

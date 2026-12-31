@@ -1,18 +1,21 @@
-// Server-side reads of the active monthly timetable (timetables where active && !archived).
+// Server-side reads of the timetable images (timetables where !archived).
 //
-// Pages only need to know *whether* there is one, its label and file name, so that query asks
-// for those alone (a field mask): old documents that still hold the image as base64 never reach
-// the HTML. The image itself is served by the /timetable route, which reads it from Firebase
-// Storage (new uploads) or decodes the legacy base64 (`imageData`, from before the move).
+// Each covers a first and last day (see timetableSchedule), and the one covering today is shown.
+// Pages get the current and coming ones with their days, so the browser can change over at
+// midnight even on a cached page. They only need the label, days and file name, so the query
+// asks for those alone (a field mask): documents that hold the image as base64 never reach the
+// HTML. The image itself is served by the /timetable route, which reads it from Firebase
+// Storage or decodes the base64 (`imageData`).
 import { PRAYER_TIMES_REVALIDATE_SECONDS } from '@/lib/server/prayerTimes'
 import { SITE_SETTINGS_CACHE_TAG } from '@/lib/server/jumuahTimes'
 import { timetableFileName } from '@/lib/timetableFile'
+import { mosqueToday, periodOf, pickTimetables, type TimetablePeriod } from '@/lib/timetableSchedule'
 
-export interface PublicTimetable {
+export interface PublicTimetable extends TimetablePeriod {
   label: string
   /** The name the file downloads as: the uploaded file's own name. */
   fileName: string
-  /** The document id: added to the link so a newly activated timetable gets a fresh URL past caches. */
+  /** The document id: names the exact image in the link. */
   version: string
 }
 
@@ -22,12 +25,13 @@ export interface TimetableImage {
   fileName: string
 }
 
-type RestFields = Record<string, { stringValue?: string }>
+type RestFields = Record<string, { stringValue?: string; timestampValue?: string }>
 interface QueryRow { document?: { name: string; fields?: RestFields } }
 
 const REQUEST_TIMEOUT_MS = 5_000
 const IMAGE_TIMEOUT_MS = 15_000
 const DEFAULT_LABEL = 'Monthly timetable'
+const DOCUMENT_ID = /^[A-Za-z0-9_-]{1,128}$/
 const DATA_URL = /^data:(image\/(?:png|jpe?g));base64,([A-Za-z0-9+/=]+)$/
 
 function firestoreOrigin(): { origin: string; projectId: string } | null {
@@ -37,14 +41,11 @@ function firestoreOrigin(): { origin: string; projectId: string } | null {
   return { origin: emulator ? `http://${emulator}` : 'https://firestore.googleapis.com', projectId }
 }
 
-const equals = (field: string, value: boolean) => ({
-  fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { booleanValue: value } },
-})
+type Cache = RequestInit & { next?: { revalidate?: number; tags?: string[] } }
+type Target = NonNullable<ReturnType<typeof firestoreOrigin>>
 
-/** Runs the active-timetable query asking only for `fields`. Throws on network/HTTP errors. */
-async function queryActive(fields: string[], cache: RequestInit & { next?: { revalidate?: number; tags?: string[] } }) {
-  const target = firestoreOrigin()
-  if (!target) return null
+/** Timetables that haven't ended, newest upload first. Throws on network/HTTP errors. */
+async function querySchedule(target: Target, cache: Cache): Promise<PublicTimetable[]> {
   const response = await fetch(
     `${target.origin}/v1/projects/${encodeURIComponent(target.projectId)}/databases/(default)/documents:runQuery`,
     {
@@ -53,9 +54,10 @@ async function queryActive(fields: string[], cache: RequestInit & { next?: { rev
       body: JSON.stringify({
         structuredQuery: {
           from: [{ collectionId: 'timetables' }],
-          where: { compositeFilter: { op: 'AND', filters: [equals('active', true), equals('archived', false)] } },
-          select: { fields: fields.map(fieldPath => ({ fieldPath })) },
-          limit: 1,
+          where: { fieldFilter: { field: { fieldPath: 'archived' }, op: 'EQUAL', value: { booleanValue: false } } },
+          select: {
+            fields: ['label', 'originalName', 'contentType', 'kind', 'startDate', 'endDate', 'uploadedAt'].map(fieldPath => ({ fieldPath })),
+          },
         },
       }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -63,43 +65,53 @@ async function queryActive(fields: string[], cache: RequestInit & { next?: { rev
     }
   )
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
-  const rows = (await response.json()) as QueryRow[]
-  return { target, document: rows.find(row => row.document)?.document ?? null }
-}
-
-function labelOf(fields: RestFields | undefined) {
-  return fields?.label?.stringValue?.trim() || DEFAULT_LABEL
-}
-
-/** For pages: the active timetable's label, or null if there is none. Never throws. */
-export async function getActiveTimetableLink(): Promise<PublicTimetable | null> {
-  try {
-    const result = await queryActive(['label', 'originalName', 'contentType'], {
-      next: { revalidate: PRAYER_TIMES_REVALIDATE_SECONDS, tags: [SITE_SETTINGS_CACHE_TAG] },
+  const today = mosqueToday()
+  return ((await response.json()) as QueryRow[])
+    .flatMap(({ document }) => (document ? [document] : []))
+    .sort((a, b) => (b.fields?.uploadedAt?.timestampValue ?? '').localeCompare(a.fields?.uploadedAt?.timestampValue ?? ''))
+    .flatMap(({ name, fields }) => {
+      const text = Object.fromEntries(Object.entries(fields ?? {}).map(([key, value]) => [key, value.stringValue]))
+      const period = periodOf(text)
+      if (!period || period.endDate < today) return []
+      return [{
+        ...period,
+        label: text.label?.trim() || DEFAULT_LABEL,
+        fileName: timetableFileName(text.originalName, text.label, text.contentType ?? 'image/jpeg'),
+        version: name.split('/').pop() ?? '',
+      }]
     })
-    const document = result?.document
-    if (!document) return null
-    const fields = document.fields
-    return {
-      label: labelOf(fields),
-      fileName: timetableFileName(fields?.originalName?.stringValue, fields?.label?.stringValue, fields?.contentType?.stringValue ?? 'image/jpeg'),
-      version: document.name.split('/').pop() ?? '',
-    }
+}
+
+/** For pages: the current and coming timetables, newest upload first. Empty if none. Never throws. */
+export async function getTimetableSchedule(): Promise<PublicTimetable[]> {
+  const target = firestoreOrigin()
+  if (!target) return []
+  try {
+    return await querySchedule(target, { next: { revalidate: PRAYER_TIMES_REVALIDATE_SECONDS, tags: [SITE_SETTINGS_CACHE_TAG] } })
   } catch (error) {
     console.warn('[activeTimetable] server read failed:', error instanceof Error ? error.message : error)
-    return null
+    return []
   }
 }
 
 /**
- * For the /timetable route: the active timetable's image bytes, or null if there is none.
- * Not cached here (images can exceed the 2 MB data-cache limit); the route sets CDN headers.
- * Throws if Firestore or Storage can't be reached, so the route can answer 502, not 404.
+ * For the /timetable route: the image with this document id, or today's if none is given; null if
+ * there isn't one. Not cached here (images can exceed the 2 MB data-cache limit); the route sets
+ * CDN headers. Throws if Firestore or Storage can't be reached, so the route can answer 502, not 404.
  */
-export async function getActiveTimetableImage(): Promise<TimetableImage | null> {
-  const result = await queryActive(['label', 'originalName', 'url', 'contentType'], { cache: 'no-store' })
-  if (!result?.document) return null
-  const { fields, name } = result.document
+export async function getTimetableImage(id: string | null): Promise<TimetableImage | null> {
+  const target = firestoreOrigin()
+  if (!target) return null
+  const wanted = id ?? pickTimetables(await querySchedule(target, { cache: 'no-store' }), mosqueToday()).main?.version
+  if (!wanted || !DOCUMENT_ID.test(wanted)) return null
+
+  const response = await fetch(
+    `${target.origin}/v1/projects/${encodeURIComponent(target.projectId)}/databases/(default)/documents/timetables/${wanted}`,
+    { cache: 'no-store', signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS) }
+  )
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  const fields = ((await response.json()) as { fields?: RestFields }).fields
   const nameFor = (contentType: string) =>
     timetableFileName(fields?.originalName?.stringValue, fields?.label?.stringValue, contentType)
   const url = fields?.url?.stringValue
@@ -111,14 +123,8 @@ export async function getActiveTimetableImage(): Promise<TimetableImage | null> 
     return { body: await image.arrayBuffer(), contentType, fileName: nameFor(contentType) }
   }
 
-  // Legacy upload: the image is a base64 data URL on the document itself.
-  const legacy = await fetch(`${result.target.origin}/v1/${name}?mask.fieldPaths=imageData`, {
-    cache: 'no-store',
-    signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS),
-  })
-  if (!legacy.ok) throw new Error(`HTTP ${legacy.status}`)
-  const data = ((await legacy.json()) as { fields?: RestFields }).fields?.imageData?.stringValue
-  const match = data?.match(DATA_URL)
+  // Saved without Storage: the image is a base64 data URL on the document itself.
+  const match = fields?.imageData?.stringValue?.match(DATA_URL)
   if (!match) return null
   const bytes = Buffer.from(match[2], 'base64')
   const contentType = match[1] === 'image/jpg' ? 'image/jpeg' : match[1]

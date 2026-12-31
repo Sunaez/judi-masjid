@@ -7,14 +7,13 @@
 import {
   collection,
   doc,
-  setDoc,
   updateDoc,
   deleteDoc,
   getDocs,
   query,
   orderBy,
-  where,
   serverTimestamp,
+  writeBatch,
   type Timestamp,
 } from 'firebase/firestore';
 import { getApp } from 'firebase/app';
@@ -22,6 +21,7 @@ import { deleteObject, getDownloadURL, getStorage, ref, uploadBytesResumable } f
 import { db } from '../firebase';
 import { refreshPublicPages } from '../refreshPublicPages';
 import { contentDisposition, timetableFileName } from '../timetableFile';
+import { isReplacedBy, periodOf, type TimetableKind, type TimetablePeriod } from '../timetableSchedule';
 
 // ---------- Types ----------
 
@@ -37,8 +37,11 @@ export interface TimetableFile {
   contentType: string;
   size: number;
   label: string;
+  /** The days it is shown (YYYY-MM-DD); missing on uploads from before scheduling. */
+  kind?: TimetableKind;
+  startDate?: string;
+  endDate?: string;
   archived: boolean;
-  active: boolean;
   uploadedAt: Timestamp;
 }
 
@@ -121,13 +124,17 @@ async function toFirestoreDataUrl(file: File): Promise<string> {
 
 // ---------- Upload ----------
 
+/** Saves a timetable for the given days. Any of `existing` for the same days is replaced (archived). */
 export async function uploadTimetable(
   file: File,
   label: string,
+  { kind, startDate, endDate }: TimetablePeriod,
+  existing: TimetableFile[] = [],
   onProgress?: (progress: number) => void
 ): Promise<TimetableFile> {
+  const period = { kind, startDate, endDate };
   const docRef = doc(collection(db, COLLECTION));
-  const details = { originalName: file.name, size: file.size, label, archived: false, active: false };
+  const details = { originalName: file.name, size: file.size, label, ...period, archived: false };
 
   let stored: Pick<TimetableFile, 'url' | 'storagePath' | 'imageData' | 'contentType'>;
   try {
@@ -141,12 +148,19 @@ export async function uploadTimetable(
   }
 
   const record = { ...details, ...stored };
-  await setDoc(docRef, { ...record, uploadedAt: serverTimestamp() }).catch(async (error) => {
+  const batch = writeBatch(db);
+  batch.set(docRef, { ...record, uploadedAt: serverTimestamp() });
+  for (const old of existing) {
+    const oldPeriod = periodOf(old);
+    if (!old.archived && oldPeriod && isReplacedBy(oldPeriod, period)) batch.update(doc(db, COLLECTION, old.id), { archived: true });
+  }
+  await batch.commit().catch(async (error) => {
     // Don't leave an orphaned file in Storage if the record can't be written.
     if (stored.storagePath) await deleteObject(ref(getStorage(getApp()), stored.storagePath)).catch(() => {});
     throw error;
   });
   onProgress?.(100);
+  void refreshPublicPages();
 
   return { id: docRef.id, ...record, uploadedAt: null as unknown as Timestamp };
 }
@@ -181,41 +195,23 @@ export async function getTimetables(): Promise<TimetableFile[]> {
   return snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as TimetableFile));
 }
 
-export async function getActiveTimetable(): Promise<TimetableFile | null> {
-  const q = query(
-    collection(db, COLLECTION),
-    where('active', '==', true),
-    where('archived', '==', false)
-  );
-  const snapshot = await getDocs(q);
-  if (snapshot.empty) return null;
-  const d = snapshot.docs[0];
-  return { id: d.id, ...d.data() } as TimetableFile;
-}
+// ---------- Edit ----------
 
-// ---------- Set Active ----------
-
-export async function setActiveTimetable(id: string): Promise<void> {
-  // Deactivate all current active timetables
-  const q = query(collection(db, COLLECTION), where('active', '==', true));
-  const snapshot = await getDocs(q);
-  const updates = snapshot.docs.map((d) => updateDoc(d.ref, { active: false }));
-  await Promise.all(updates);
-
-  // Activate the selected one
-  await updateDoc(doc(db, COLLECTION, id), { active: true, archived: false });
+export async function updateTimetable(id: string, label: string, { kind, startDate, endDate }: TimetablePeriod): Promise<void> {
+  await updateDoc(doc(db, COLLECTION, id), { label, kind, startDate, endDate });
   void refreshPublicPages();
 }
 
 // ---------- Archive / Restore ----------
 
 export async function archiveTimetable(id: string): Promise<void> {
-  await updateDoc(doc(db, COLLECTION, id), { archived: true, active: false });
+  await updateDoc(doc(db, COLLECTION, id), { archived: true });
   void refreshPublicPages();
 }
 
 export async function restoreTimetable(id: string): Promise<void> {
   await updateDoc(doc(db, COLLECTION, id), { archived: false });
+  void refreshPublicPages();
 }
 
 // ---------- Delete ----------
@@ -228,7 +224,7 @@ export async function deleteTimetable(timetable: TimetableFile): Promise<void> {
       if (error?.code !== 'storage/object-not-found') console.warn('[timetableStorage] file not deleted:', error);
     });
   }
-  if (timetable.active) void refreshPublicPages();
+  if (!timetable.archived) void refreshPublicPages();
 }
 
 // ---------- Helpers ----------

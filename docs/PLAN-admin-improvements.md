@@ -1,6 +1,7 @@
 # Plan: a faster, easier admin area
 
-Status: **plan only, nothing here is built.** Based on the code at `a31324b`, a read of the live data on
+Status: **steps 1 and 2 are built** (bug fixes, and timetables that switch themselves). Steps 3 to 5 are not.
+"What is wrong today" describes the code before step 1. Based on the code at `a31324b`, a read of the live data on
 31 December 2026, and running the current admin pages against a local copy of that data.
 
 ## What is wrong today
@@ -91,8 +92,8 @@ click changes the guess:
 
 - Uploading a second image for the same period replaces the first, which moves to the archive.
 - The **Ramadan** button appears from 45 days before Ramadan until it ends, with its dates filled in from the calendar the site
-  already uses. For 2027 that is **8 February to 9 March**. Dates can be edited, as moon sighting may move them by a day.
-- Expected in 2027: January until 7 February, Ramadan from 8 February to 9 March, then March from 10 March.
+  already uses. For 2027 that is **8 February to 8 March**. Dates can be edited, as moon sighting may move them by a day.
+- Expected in 2027: January until 7 February, Ramadan from 8 February to 8 March, then March from 9 March (Eid).
 
 ### The page
 
@@ -202,8 +203,8 @@ components so it can't look different.
 | Step | What | Size | Why here |
 | --- | --- | --- | --- |
 | 0 | Release the upload fix already on this branch, then upload January | Ready | December's image stays live until this is done |
-| 1 | Fix the bugs in the first two tables | Small | Two can put wrong or blank information on screen |
-| 2 | Timetable dates, autofill, automatic switching, Ramadan | Medium | Needed before 1 February, and Ramadan on 8 February |
+| 1 | Fix the bugs in the first two tables | **Done** | Two can put wrong or blank information on screen |
+| 2 | Timetable dates, autofill, automatic switching, Ramadan | **Done** | Needed before 1 February, and Ramadan on 8 February |
 | 3 | Prayer times editor | Large | Your most frequent job |
 | 4 | Messages: display support first, then the list and form | Large | Used less often |
 | 5 | New layout and Today page | Medium | Pages from 2 to 4 slot into it |

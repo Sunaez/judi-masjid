@@ -1,20 +1,36 @@
-// src/app/(themed)/admin/dashboard/DashBoardComponents/ManageTimetables.tsx
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Archive, Pencil, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
 import AdminDialog from '../../AdminComponents/AdminDialog';
 import {
-  uploadTimetable,
-  getTimetables,
-  setActiveTimetable,
   archiveTimetable,
-  restoreTimetable,
   deleteTimetable,
-  validateFile,
   formatFileSize,
+  getTimetables,
+  restoreTimetable,
   timetableSrc,
+  updateTimetable,
+  uploadTimetable,
+  validateFile,
   type TimetableFile,
 } from '@/lib/firebase/timetableStorage';
+import {
+  addDays,
+  covers,
+  guessPeriod,
+  isIsoDate,
+  isReplacedBy,
+  monthOf,
+  mosqueToday,
+  nextRamadan,
+  periodName,
+  periodOf,
+  pickTimetables,
+  RAMADAN_OFFER_DAYS,
+  samePeriod,
+  type TimetablePeriod,
+} from '@/lib/timetableSchedule';
 
 interface ManageTimetablesProps {
   onClose: () => void;
@@ -23,541 +39,312 @@ interface ManageTimetablesProps {
   onError: (message: string) => void;
 }
 
-type Tab = 'upload' | 'active' | 'archived';
+interface Draft {
+  /** The timetable being changed, or null for a new upload. */
+  editing: TimetableFile | null;
+  file: File | null;
+  previewUrl: string;
+  period: TimetablePeriod;
+  label: string;
+  /** The name was typed by hand, so changing the dates must not replace it. */
+  labelTouched: boolean;
+}
 
-export default function ManageTimetables({
-  onClose,
-  setClosing,
-  onSuccess,
-  onError,
-}: ManageTimetablesProps) {
-  const [tab, setTab] = useState<Tab>('active');
+const defaultLabel = (period: TimetablePeriod) => `${periodName(period)} timetable`;
+const longDate = (iso: string) =>
+  new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T12:00:00Z`));
+const isValidPeriod = ({ startDate, endDate }: TimetablePeriod) => isIsoDate(startDate) && isIsoDate(endDate) && startDate <= endDate;
+
+/** What the chosen days mean, in a sentence. */
+function describe(period: TimetablePeriod, today: string): string {
+  if (!isValidPeriod(period)) return 'Choose a first day and a last day that is not before it.';
+  if (period.endDate < today) return 'These days are over, so visitors will not see it.';
+  const until = `It comes off by itself after ${longDate(period.endDate)}.`;
+  return period.startDate <= today ? `Shows on the website straight away. ${until}` : `Shows by itself from midnight on ${longDate(period.startDate)}. ${until}`;
+}
+
+export default function ManageTimetables({ onClose, setClosing, onSuccess, onError }: ManageTimetablesProps) {
+  const [today] = useState(() => mosqueToday());
   const [timetables, setTimetables] = useState<TimetableFile[]>([]);
   const [loading, setLoading] = useState(true);
-
-  // Upload state
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [label, setLabel] = useState('');
-  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
-  const [uploading, setUploading] = useState(false);
-  useEffect(() => { setClosing(uploading); }, [uploading, setClosing]);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [checkDay, setCheckDay] = useState(today);
+  const [confirmDelete, setConfirmDelete] = useState<TimetableFile | null>(null);
+  const [preview, setPreview] = useState<TimetableFile | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  // Set by a "+ Add" button: the file chosen next is for these days, whatever it is called.
+  const chosenPeriod = useRef<TimetablePeriod | null>(null);
+  const saving = progress !== null;
 
-  // Confirm delete
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  useEffect(() => { setClosing(saving); }, [saving, setClosing]);
+  const previewUrl = draft?.previewUrl;
+  useEffect(() => () => { if (previewUrl?.startsWith('blob:')) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
 
-  // Preview modal
-  const [previewTimetable, setPreviewTimetable] = useState<TimetableFile | null>(null);
-
-  // ---------- Fetch timetables ----------
-  const fetchTimetables = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async () => {
     try {
-      const data = await getTimetables();
-      setTimetables(data);
-    } catch (err) {
-      console.error('Failed to fetch timetables:', err);
+      setTimetables(await getTimetables());
+    } catch (error) {
+      console.error('Failed to fetch timetables:', error);
       onError('Failed to load timetables');
     } finally {
       setLoading(false);
     }
   }, [onError]);
+  useEffect(() => { void load(); }, [load]);
 
-  useEffect(() => {
-    fetchTimetables();
-  }, [fetchTimetables]);
+  // ---------- The schedule ----------
+  const { scheduled, undated, past, archived } = useMemo(() => {
+    const current = timetables.filter(timetable => !timetable.archived);
+    // Newest upload first, as the website reads them.
+    const dated = current.flatMap(timetable => { const period = periodOf(timetable); return period ? [{ ...period, timetable }] : []; });
+    return {
+      scheduled: dated.filter(({ endDate }) => endDate >= today),
+      past: dated.filter(({ endDate }) => endDate < today).map(({ timetable }) => timetable),
+      undated: current.filter(timetable => !periodOf(timetable)),
+      archived: timetables.filter(timetable => timetable.archived),
+    };
+  }, [timetables, today]);
 
-  // ---------- File selection ----------
-  const handleFileSelect = (file: File) => {
-    const error = validateFile(file);
-    if (error) {
-      onError(error);
+  const ramadan = useMemo(() => nextRamadan(today), [today]);
+  const offerRamadan = addDays(ramadan.startDate, -RAMADAN_OFFER_DAYS) <= today;
+  const isRamadanAdded = scheduled.some(({ kind }) => kind === 'ramadan');
+
+  const slots = useMemo(() => {
+    const expected = [monthOf(today), monthOf(today, 1), monthOf(today, 2), ...(offerRamadan && !isRamadanAdded ? [ramadan] : [])]
+      .filter(period => !scheduled.some(existing => samePeriod(existing, period)))
+      .map(period => ({ ...period, timetable: null }));
+    return [...scheduled, ...expected].sort((a, b) => a.startDate.localeCompare(b.startDate));
+  }, [today, offerRamadan, isRamadanAdded, ramadan, scheduled]);
+
+  const choices = useMemo(() => {
+    const periods = [monthOf(today), monthOf(today, 1), ...(offerRamadan ? [ramadan] : [])];
+    if (draft && isValidPeriod(draft.period) && !periods.some(period => samePeriod(period, draft.period))) periods.push(draft.period);
+    return periods;
+  }, [today, offerRamadan, ramadan, draft]);
+
+  const live = pickTimetables(scheduled, today);
+  const checked = isIsoDate(checkDay) ? pickTimetables(scheduled, checkDay) : null;
+  const replaces = draft && !draft.editing ? scheduled.find(existing => isReplacedBy(existing, draft.period))?.timetable : undefined;
+
+  // ---------- Choosing a file ----------
+  const chooseFile = (period: TimetablePeriod | null) => {
+    chosenPeriod.current = period;
+    fileInput.current?.click();
+  };
+
+  const startUpload = (file: File) => {
+    const problem = validateFile(file);
+    if (problem) {
+      onError(problem);
       return;
     }
-    setSelectedFile(file);
-    const url = URL.createObjectURL(file);
-    setPreviewUrl(url);
+    const period = chosenPeriod.current ?? guessPeriod(file.name, today, scheduled);
+    chosenPeriod.current = null;
+    setDraft({ editing: null, file, previewUrl: URL.createObjectURL(file), period, label: defaultLabel(period), labelTouched: false });
   };
 
-  const clearSelection = () => {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setSelectedFile(null);
-    setPreviewUrl(null);
-    setLabel('');
-    setUploadProgress(null);
-    if (fileInputRef.current) fileInputRef.current.value = '';
+  const startEdit = (timetable: TimetableFile) => {
+    const period = periodOf(timetable) ?? monthOf(today);
+    setDraft({ editing: timetable, file: null, previewUrl: timetableSrc(timetable), period, label: timetable.label, labelTouched: true });
   };
 
-  // ---------- Drag & drop ----------
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setDragOver(true);
-  };
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setDragOver(false);
-  };
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setDragOver(false);
-    const file = e.dataTransfer.files[0];
-    if (file) handleFileSelect(file);
+  const setPeriod = (period: TimetablePeriod) =>
+    setDraft(current => current && { ...current, period, label: current.labelTouched || !isValidPeriod(period) ? current.label : defaultLabel(period) });
+
+  /** Moving a date by hand keeps Ramadan as Ramadan (moon sighting); a month becomes custom days. */
+  const setDate = (field: 'startDate' | 'endDate', value: string) => {
+    if (!draft) return;
+    const next = { ...draft.period, [field]: value };
+    if (next.kind !== 'ramadan') {
+      next.kind = 'custom';
+      if (isValidPeriod(next) && samePeriod(next, monthOf(next.startDate))) next.kind = 'month';
+    }
+    setPeriod(next);
   };
 
-  // ---------- Upload ----------
-  const handleUpload = async () => {
-    if (!selectedFile) return;
-    const fileLabel = label.trim() || selectedFile.name;
-    setUploading(true);
-    setUploadProgress(0);
-
+  // ---------- Saving ----------
+  const save = async () => {
+    if (!draft || saving || !isValidPeriod(draft.period)) return;
+    const label = draft.label.trim() || defaultLabel(draft.period);
+    setProgress(0);
     try {
-      await uploadTimetable(selectedFile, fileLabel, setUploadProgress);
-      onSuccess(`Timetable "${fileLabel}" uploaded successfully`);
-      clearSelection();
-      await fetchTimetables();
-      setTab('active');
-    } catch (err: any) {
-      console.error('Upload error:', err);
-      onError(err?.message || 'Failed to upload timetable');
+      if (draft.editing) await updateTimetable(draft.editing.id, label, draft.period);
+      else await uploadTimetable(draft.file!, label, draft.period, timetables, setProgress);
+      onSuccess(`"${label}" saved. ${describe(draft.period, today)}`);
+      setDraft(null);
+      await load();
+    } catch (error) {
+      console.error('Timetable save error:', error);
+      onError(error instanceof Error ? error.message : 'Failed to save the timetable');
     } finally {
-      setUploading(false);
+      setProgress(null);
     }
   };
 
-  // ---------- Actions ----------
-  const handleSetActive = async (id: string) => {
+  const run = async (timetable: TimetableFile, action: () => Promise<void>, done: string, failed: string) => {
+    setBusyId(timetable.id);
     try {
-      await setActiveTimetable(id);
-      onSuccess('Timetable set as active');
-      await fetchTimetables();
-    } catch (err) {
-      console.error(err);
-      onError('Failed to set timetable as active');
+      await action();
+      onSuccess(done);
+      await load();
+    } catch (error) {
+      console.error(error);
+      onError(failed);
+    } finally {
+      setBusyId(null);
+      setConfirmDelete(null);
     }
   };
 
-  const handleArchive = async (id: string) => {
-    try {
-      await archiveTimetable(id);
-      onSuccess('Timetable archived');
-      await fetchTimetables();
-    } catch (err) {
-      console.error(err);
-      onError('Failed to archive timetable');
-    }
-  };
-
-  const handleRestore = async (id: string) => {
-    try {
-      await restoreTimetable(id);
-      onSuccess('Timetable restored');
-      await fetchTimetables();
-    } catch (err) {
-      console.error(err);
-      onError('Failed to restore timetable');
-    }
-  };
-
-  const handleDelete = async (timetable: TimetableFile) => {
-    try {
-      await deleteTimetable(timetable);
-      onSuccess('Timetable deleted');
-      setConfirmDeleteId(null);
-      await fetchTimetables();
-    } catch (err) {
-      console.error(err);
-      onError('Failed to delete timetable');
-    }
-  };
-
-  const handleClose = () => {
-    if (!uploading) {
-      setClosing(true);
-      setTimeout(onClose, 300);
-    }
-  };
-
-  // ---------- Derived data ----------
-  const activeTimetables = timetables.filter((t) => !t.archived);
-  const archivedTimetables = timetables.filter((t) => t.archived);
-
-  // ---------- Render helpers ----------
-  const tabClasses = (t: Tab) =>
-    `px-4 py-2 rounded-lg font-semibold text-sm transition ${
-      tab === t
-        ? 'bg-[var(--accent-color)] text-[var(--background-end)]'
-        : 'bg-[var(--background-end)] text-[var(--text-color)] border border-[var(--secondary-color)] hover:opacity-80'
-    }`;
-
-  const formatDate = (timestamp: any) => {
-    if (!timestamp?.toDate) return 'Just now';
-    return timestamp.toDate().toLocaleDateString('en-GB', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    });
-  };
-
-  const renderFileCard = (t: TimetableFile, showArchiveActions = false) => (
-    <div
-      key={t.id}
-      className={`relative rounded-xl border overflow-hidden transition ${
-        t.active
-          ? 'border-[var(--status-success)] ring-2 ring-[var(--status-success)]'
-          : 'border-[var(--secondary-color)]'
-      } bg-[var(--background-end)]`}
-    >
-      {/* Active badge */}
-      {t.active && (
-        <div className="absolute top-2 right-2 z-10 bg-[var(--status-success)] text-white text-xs font-bold px-2 py-1 rounded-md">
-          ACTIVE
+  // ---------- Rows ----------
+  const row = (timetable: TimetableFile, status: string, tone?: 'live' | 'attention') => {
+    const period = periodOf(timetable);
+    const busy = busyId === timetable.id;
+    return (
+      <li key={timetable.id} className="admin-timetable-row">
+        <button type="button" className="admin-timetable-thumb" onClick={() => setPreview(timetable)} aria-label={`Preview ${timetable.label}`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={timetableSrc(timetable)} alt="" />
+        </button>
+        <div className="admin-timetable-info">
+          <strong>{timetable.label}</strong>
+          <span>{period ? `${longDate(period.startDate)} to ${longDate(period.endDate)}` : `Uploaded as ${timetable.originalName}`} &middot; {formatFileSize(timetable.size)}</span>
         </div>
-      )}
-
-      {/* Thumbnail */}
-      <button
-        type="button"
-        className="w-full cursor-pointer"
-        onClick={() => setPreviewTimetable(t)}
-      >
-        <div className="h-40 bg-[var(--background-start)] flex items-center justify-center overflow-hidden">
-          <img
-            src={timetableSrc(t)}
-            alt={t.label}
-            className="w-full h-full object-contain"
-          />
-        </div>
-      </button>
-
-      {/* Info */}
-      <div className="p-4">
-        <h4 className="font-semibold text-[var(--text-color)] truncate" title={t.label}>
-          {t.label}
-        </h4>
-        <div className="flex items-center justify-between mt-1">
-          <span className="text-xs text-[var(--text-muted)]">
-            {formatFileSize(t.size)}
-          </span>
-          <span className="text-xs text-[var(--text-muted)]">
-            {formatDate(t.uploadedAt)}
-          </span>
-        </div>
-        {!t.url && (
-          <p className="mt-2 text-xs text-[var(--text-muted)]">
-            Stored in the database. It works on the website as normal.
-          </p>
-        )}
-
-        {/* Actions */}
-        <div className="flex flex-wrap gap-2 mt-3">
-          {!showArchiveActions && !t.active && (
-            <button
-              onClick={() => handleSetActive(t.id)}
-              className="flex-1 py-1.5 px-3 text-xs font-semibold rounded-md bg-[var(--status-success)] text-white hover:opacity-90 transition"
-            >
-              Set Active
-            </button>
-          )}
-
-          {!showArchiveActions && (
-            <button
-              onClick={() => handleArchive(t.id)}
-              className="flex-1 py-1.5 px-3 text-xs font-semibold rounded-md bg-[var(--status-warning)] text-white hover:opacity-90 transition"
-            >
-              Archive
-            </button>
-          )}
-
-          {showArchiveActions && (
-            <button
-              onClick={() => handleRestore(t.id)}
-              className="flex-1 py-1.5 px-3 text-xs font-semibold rounded-md bg-[var(--status-info)] text-white hover:opacity-90 transition"
-            >
-              Restore
-            </button>
-          )}
-
-          {confirmDeleteId === t.id ? (
-            <div className="flex gap-1 flex-1">
-              <button
-                onClick={() => handleDelete(t)}
-                className="flex-1 py-1.5 px-2 text-xs font-semibold rounded-md bg-[var(--status-error)] text-white hover:opacity-90 transition"
-              >
-                Confirm
-              </button>
-              <button
-                onClick={() => setConfirmDeleteId(null)}
-                className="flex-1 py-1.5 px-2 text-xs font-semibold rounded-md bg-[var(--secondary-color)] text-[var(--text-color)] hover:opacity-90 transition"
-              >
-                Cancel
-              </button>
-            </div>
+        <span className="admin-timetable-status" data-tone={tone}>{status}</span>
+        <div className="admin-timetable-actions">
+          {timetable.archived ? (
+            <button type="button" disabled={busy} onClick={() => run(timetable, () => restoreTimetable(timetable.id), `"${timetable.label}" restored`, 'Failed to restore timetable')}><RotateCcw size={16} aria-hidden="true" /> Restore</button>
           ) : (
-            <button
-              onClick={() => setConfirmDeleteId(t.id)}
-              className="py-1.5 px-3 text-xs font-semibold rounded-md bg-[var(--status-error)] text-white hover:opacity-90 transition"
-            >
-              Delete
-            </button>
+            <>
+              <button type="button" disabled={busy} onClick={() => startEdit(timetable)}><Pencil size={16} aria-hidden="true" /> {period ? 'Edit' : 'Set dates'}</button>
+              <button type="button" disabled={busy} onClick={() => run(timetable, () => archiveTimetable(timetable.id), `"${timetable.label}" archived`, 'Failed to archive timetable')}><Archive size={16} aria-hidden="true" /> Archive</button>
+            </>
           )}
+          <button type="button" disabled={busy} onClick={() => setConfirmDelete(timetable)} aria-label={`Delete ${timetable.label}`}><Trash2 size={16} aria-hidden="true" /></button>
         </div>
-      </div>
-    </div>
-  );
+      </li>
+    );
+  };
+
+  const statusOf = (timetable: TimetableFile, period: TimetablePeriod): [string, 'live'?] => {
+    if (live.main?.timetable.id === timetable.id) return ['Live now', 'live'];
+    if (live.also?.timetable.id === timetable.id) return ['Live as second link', 'live'];
+    return [covers(period, today) ? 'Hidden by another for these days' : `Starts ${longDate(period.startDate)}`];
+  };
+
+  if (loading) return <div className="admin-loading" role="status">Loading timetables...</div>;
 
   return (
     <div className="space-y-6">
-      {/* Tabs */}
-      <div className="flex gap-2 flex-wrap">
-        <button className={tabClasses('active')} onClick={() => setTab('active')}>
-          Current ({activeTimetables.length})
-        </button>
-        <button className={tabClasses('upload')} onClick={() => setTab('upload')}>
-          Upload New
-        </button>
-        <button className={tabClasses('archived')} onClick={() => setTab('archived')}>
-          Archived ({archivedTimetables.length})
-        </button>
-      </div>
+      <input ref={fileInput} type="file" accept=".png,.jpg,.jpeg" className="hidden" aria-label="Timetable image"
+        onChange={event => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (file) startUpload(file);
+        }} />
 
-      {/* ── Upload Tab ── */}
-      {tab === 'upload' && (
-        <div className="bg-[var(--background-start)] rounded-xl p-6 border border-[var(--secondary-color)]">
-          <h3 className="text-xl font-semibold text-[var(--accent-color)] mb-4">
-            Upload Prayer Timetable
-          </h3>
-
-          {!selectedFile ? (
-            <div
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onDrop={handleDrop}
-              onClick={() => fileInputRef.current?.click()}
-              className={`border-2 border-dashed rounded-xl p-12 text-center cursor-pointer transition ${
-                dragOver
-                  ? 'border-[var(--accent-color)] bg-[var(--accent-color)]/10'
-                  : 'border-[var(--secondary-color)] hover:border-[var(--accent-color)]'
-              }`}
-            >
-              <svg
-                className="mx-auto h-12 w-12 text-[var(--secondary-color)] mb-4"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={1.5}
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"
-                />
-              </svg>
-              <p className="text-[var(--text-color)] font-medium mb-1">
-                Drag and drop your timetable image here
-              </p>
-              <p className="text-sm text-[var(--text-muted)]">
-                or click to browse — PNG, JPG, JPEG (max 5MB)
-              </p>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".png,.jpg,.jpeg"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) handleFileSelect(file);
-                }}
-              />
+      {draft ? (
+        <form className="admin-timetable-form" onSubmit={event => { event.preventDefault(); void save(); }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={draft.previewUrl} alt="The timetable you chose" />
+          <div className="space-y-4">
+            <fieldset disabled={saving}>
+              <legend>This timetable is for</legend>
+              <div className="flex flex-wrap gap-2">
+                {choices.map(period => (
+                  <button key={`${period.startDate}-${period.endDate}`} type="button" className="admin-choice"
+                    aria-pressed={samePeriod(period, draft.period)} onClick={() => setPeriod(period)}>{periodName(period)}</button>
+                ))}
+              </div>
+            </fieldset>
+            <div className="grid grid-cols-2 gap-3">
+              <label>First day<input type="date" required value={draft.period.startDate} disabled={saving} onChange={event => setDate('startDate', event.target.value)} /></label>
+              <label>Last day<input type="date" required value={draft.period.endDate} disabled={saving} onChange={event => setDate('endDate', event.target.value)} /></label>
             </div>
-          ) : (
-            <div className="space-y-4">
-              {/* Preview */}
-              <div className="rounded-xl border border-[var(--secondary-color)] overflow-hidden bg-[var(--background-end)]">
-                <div className="max-h-80 flex items-center justify-center overflow-hidden bg-[var(--background-start)]">
-                  {previewUrl && (
-                    <img
-                      src={previewUrl}
-                      alt="Preview"
-                      className="max-h-80 w-auto object-contain"
-                    />
-                  )}
-                </div>
-                <div className="p-4 flex items-center justify-between">
-                  <div>
-                    <p className="font-medium text-[var(--text-color)]">{selectedFile.name}</p>
-                    <p className="text-sm text-[var(--text-muted)]">
-                      {formatFileSize(selectedFile.size)} &middot; {selectedFile.type.split('/')[1].toUpperCase()}
-                    </p>
-                  </div>
-                  <button
-                    onClick={clearSelection}
-                    disabled={uploading}
-                    className="text-[var(--status-error)] hover:opacity-70 transition disabled:opacity-50"
-                  >
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                  </button>
-                </div>
-              </div>
-
-              {/* Label */}
-              <div>
-                <label className="block text-sm font-medium text-[var(--text-color)] mb-1">
-                  Label (e.g. &quot;March 2026 Timetable&quot;)
-                </label>
-                <input
-                  type="text"
-                  value={label}
-                  onChange={(e) => setLabel(e.target.value)}
-                  placeholder={selectedFile.name}
-                  disabled={uploading}
-                  className="w-full px-4 py-2.5 rounded-lg border border-[var(--secondary-color)] bg-[var(--background-end)] text-[var(--text-color)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-color)] disabled:opacity-50"
-                />
-              </div>
-
-              {/* Progress bar */}
-              {uploadProgress !== null && (
-                <div className="space-y-1">
-                  <div className="flex justify-between text-xs text-[var(--text-muted)]">
-                    <span>{uploadProgress < 60 ? 'Compressing...' : uploadProgress < 100 ? 'Saving...' : 'Done!'}</span>
-                    <span>{Math.round(uploadProgress)}%</span>
-                  </div>
-                  <div className="w-full h-2 bg-[var(--secondary-color)] rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-[var(--accent-color)] rounded-full transition-all duration-300"
-                      style={{ width: `${uploadProgress}%` }}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Upload / Cancel */}
-              <div className="flex gap-3">
-                <button
-                  onClick={handleUpload}
-                  disabled={uploading}
-                  className={`flex-1 py-3 px-6 font-semibold rounded-md transition flex items-center justify-center ${
-                    uploading
-                      ? 'bg-[var(--button-disabled)] cursor-not-allowed'
-                      : 'bg-[var(--accent-color)] text-[var(--background-end)] hover:opacity-90'
-                  }`}
-                >
-                  {uploading ? (
-                    <>
-                      <svg className="animate-spin h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                      </svg>
-                      Uploading...
-                    </>
-                  ) : (
-                    'Upload Timetable'
-                  )}
-                </button>
-                <button
-                  onClick={clearSelection}
-                  disabled={uploading}
-                  className="py-3 px-6 font-semibold rounded-md bg-[var(--secondary-color)] text-[var(--text-color)] hover:opacity-90 transition disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-              </div>
+            <label className="block">Name shown to visitors
+              <input type="text" value={draft.label} disabled={saving} onChange={event => setDraft({ ...draft, label: event.target.value, labelTouched: true })} />
+            </label>
+            <p role="status" className="admin-editor-note">
+              {describe(draft.period, today)}
+              {draft.period.kind === 'ramadan' && ' Dates are calculated; change them if the moon sighting differs.'}
+              {replaces && ` It replaces "${replaces.label}", which moves to the archive.`}
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <button type="submit" className="aero-button" disabled={saving || !isValidPeriod(draft.period)}>
+                <Upload size={17} aria-hidden="true" /> {saving ? `Saving${progress ? ` ${progress}%` : '...'}` : draft.editing ? 'Save changes' : 'Upload'}
+              </button>
+              <button type="button" className="aero-button aero-button-secondary" disabled={saving} onClick={() => setDraft(null)}>Cancel</button>
             </div>
-          )}
-        </div>
+          </div>
+        </form>
+      ) : (
+        <button type="button" className="admin-timetable-drop" data-over={dragOver || undefined} onClick={() => chooseFile(null)}
+          onDragOver={event => { event.preventDefault(); setDragOver(true); }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={event => {
+            event.preventDefault();
+            setDragOver(false);
+            chosenPeriod.current = null;
+            const file = event.dataTransfer.files[0];
+            if (file) startUpload(file);
+          }}>
+          <Upload size={24} aria-hidden="true" />
+          <span><strong>Add a timetable</strong><small>Drop an image here or click to choose. The month is filled in for you. PNG or JPG, up to 5 MB.</small></span>
+        </button>
       )}
 
-      {/* ── Active / Current Tab ── */}
-      {tab === 'active' && (
-        <div className="bg-[var(--background-start)] rounded-xl p-6 border border-[var(--secondary-color)]">
-          <h3 className="text-xl font-semibold text-[var(--accent-color)] mb-4">
-            Current Timetables
-          </h3>
-
-          {loading ? (
-            <div className="flex items-center justify-center py-12">
-              <svg className="animate-spin h-8 w-8 text-[var(--accent-color)]" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-              </svg>
-            </div>
-          ) : activeTimetables.length === 0 ? (
-            <div className="text-center py-12">
-              <svg className="mx-auto h-12 w-12 text-[var(--secondary-color)] mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.41a2.25 2.25 0 013.182 0l2.909 2.91m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
-              </svg>
-              <p className="text-[var(--text-color)] font-medium">No timetables uploaded yet</p>
-              <p className="text-sm text-[var(--text-muted)] mt-1">
-                Switch to the &quot;Upload New&quot; tab to add your first timetable
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {activeTimetables.map((t) => renderFileCard(t))}
-            </div>
-          )}
+      <section aria-labelledby="timetable-schedule">
+        <div className="admin-section-heading"><h3 id="timetable-schedule">Schedule</h3><span>The website changes over by itself at midnight</span></div>
+        <ul className="admin-timetable-list">
+          {undated.map(timetable => row(timetable, 'Not shown: needs dates', 'attention'))}
+          {slots.map(slot => slot.timetable ? row(slot.timetable, ...statusOf(slot.timetable, slot)) : (
+            <li key={`${slot.kind}-${slot.startDate}`} className="admin-timetable-row admin-timetable-empty">
+              <div className="admin-timetable-info"><strong>{periodName(slot)}</strong><span>{longDate(slot.startDate)} to {longDate(slot.endDate)}</span></div>
+              <div className="admin-timetable-actions">
+                <button type="button" disabled={saving} onClick={() => chooseFile({ kind: slot.kind, startDate: slot.startDate, endDate: slot.endDate })} aria-label={`Add ${periodName(slot)}`}><Plus size={16} aria-hidden="true" /> Add</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="admin-timetable-check">
+          <label>What will visitors see on <input type="date" value={checkDay} onChange={event => setCheckDay(event.target.value)} /></label>
+          <p>
+            {!checked ? 'Choose a date.' : checked.main
+              ? <><strong>{checked.main.timetable.label}</strong>{checked.also && <>, with a second link to {checked.also.timetable.label}</>}</>
+              : 'No uploaded timetable for that day.'}
+          </p>
         </div>
+      </section>
+
+      {past.length + archived.length > 0 && (
+        <details>
+          <summary className="cursor-pointer py-2 font-semibold">Past and archived ({past.length + archived.length})</summary>
+          <ul className="admin-timetable-list">{past.map(timetable => row(timetable, 'Ended'))}{archived.map(timetable => row(timetable, 'Archived'))}</ul>
+        </details>
       )}
 
-      {/* ── Archived Tab ── */}
-      {tab === 'archived' && (
-        <div className="bg-[var(--background-start)] rounded-xl p-6 border border-[var(--secondary-color)]">
-          <h3 className="text-xl font-semibold text-[var(--accent-color)] mb-4">
-            Archived Timetables
-          </h3>
-
-          {loading ? (
-            <div className="flex items-center justify-center py-12">
-              <svg className="animate-spin h-8 w-8 text-[var(--accent-color)]" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-              </svg>
-            </div>
-          ) : archivedTimetables.length === 0 ? (
-            <div className="text-center py-12">
-              <svg className="mx-auto h-12 w-12 text-[var(--secondary-color)] mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5m8.25 3v6.75m0 0l-3-3m3 3l3-3M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" />
-              </svg>
-              <p className="text-[var(--text-color)] font-medium">No archived timetables</p>
-              <p className="text-sm text-[var(--text-muted)] mt-1">
-                Archived timetables will appear here
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {archivedTimetables.map((t) => renderFileCard(t, true))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ── Close button ── */}
       <div className="flex justify-end">
-        <button
-          onClick={handleClose}
-          disabled={uploading}
-          className={`py-3 px-6 font-semibold rounded-md transition ${
-            uploading
-              ? 'bg-gray-300 cursor-not-allowed'
-              : 'bg-[var(--secondary-color)] text-[var(--text-color)] hover:opacity-90'
-          }`}
-        >
-          Close
-        </button>
+        <button type="button" className="aero-button aero-button-secondary" disabled={saving} onClick={onClose}>Close</button>
       </div>
 
-      {/* ── Preview Modal ── */}
-      {previewTimetable && (
-        <AdminDialog open onClose={() => setPreviewTimetable(null)} title={previewTimetable.label} wide>
-          <a href={timetableSrc(previewTimetable)} download={previewTimetable.originalName} className="aero-button aero-button-secondary mb-4">Download timetable</a>
-          <img src={timetableSrc(previewTimetable)} alt={previewTimetable.label} className="w-full h-auto rounded-xl" />
+      {preview && (
+        <AdminDialog open onClose={() => setPreview(null)} title={preview.label} wide>
+          <a href={timetableSrc(preview)} download={preview.originalName} className="aero-button aero-button-secondary mb-4">Download timetable</a>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={timetableSrc(preview)} alt={preview.label} className="h-auto w-full rounded-xl" />
+        </AdminDialog>
+      )}
+      {confirmDelete && (
+        <AdminDialog open onClose={() => setConfirmDelete(null)} title="Delete timetable?" busy={busyId !== null}
+          description={`"${confirmDelete.label}" will be permanently removed. This cannot be undone. Archive it instead if you may need it again.`}>
+          <div className="flex flex-wrap justify-end gap-3">
+            <button type="button" data-autofocus className="aero-button aero-button-secondary" disabled={busyId !== null} onClick={() => setConfirmDelete(null)}>Cancel</button>
+            <button type="button" className="admin-danger-button" disabled={busyId !== null}
+              onClick={() => run(confirmDelete, () => deleteTimetable(confirmDelete), 'Timetable deleted', 'Failed to delete timetable')}>Delete timetable</button>
+          </div>
         </AdminDialog>
       )}
     </div>
