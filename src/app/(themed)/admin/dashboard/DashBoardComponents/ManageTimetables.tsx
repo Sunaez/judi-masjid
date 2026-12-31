@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, Pencil, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
 import AdminDialog from '../../AdminComponents/AdminDialog';
+import { useNow } from '../useTodaysTimes';
 import {
   archiveTimetable,
   deleteTimetable,
@@ -62,14 +63,16 @@ function describe(period: TimetablePeriod, today: string): string {
 }
 
 export default function ManageTimetables({ onSuccess, onError }: ManageTimetablesProps) {
-  const [today] = useState(() => mosqueToday());
+  // Moves on at midnight, so a page left open doesn't guess the month from yesterday.
+  const today = mosqueToday(useNow());
   const [timetables, setTimetables] = useState<TimetableFile[]>([]);
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
-  const [checkDay, setCheckDay] = useState(today);
+  const [chosenDay, setCheckDay] = useState<string | null>(null);
+  const checkDay = chosenDay ?? today;
   const [confirmDelete, setConfirmDelete] = useState<TimetableFile | null>(null);
   const [preview, setPreview] = useState<TimetableFile | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);

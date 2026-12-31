@@ -19,7 +19,12 @@ export function useNow(): Date {
     }
     timer = setTimeout(tick, 60_000 - (Date.now() % 60_000))
     window.addEventListener('focus', tick)
-    return () => { clearTimeout(timer); window.removeEventListener('focus', tick) }
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('focus', tick)
+      document.removeEventListener('visibilitychange', tick)
+    }
   }, [])
   return now
 }

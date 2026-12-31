@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import PrayerTimesEditor from '../page'
 import { batchSavePrayerTimes, getPrayerTimesByMonth } from '@/lib/firebase/prayerTimes'
@@ -64,6 +64,15 @@ it('opens on today from the Today page, even late in the month', async () => {
   expect(screen.getByRole('heading', { name: 'January 2027' })).toBeInTheDocument()
   expect(screen.getByRole('textbox')).toHaveAccessibleName('Fajr start, Wednesday 20 January')
   window.history.replaceState(null, '', '/')
+})
+
+it('moves the "today" mark on at midnight without leaving the month', async () => {
+  jest.setSystemTime(new Date('2027-01-15T23:59:30Z'))
+  await open()
+  expect(screen.getByRole('rowheader', { name: 'Friday 15 January, today' })).toBeInTheDocument()
+  await act(async () => { await jest.advanceTimersByTimeAsync(31_000) })
+  expect(screen.getByRole('heading', { name: 'January 2027' })).toBeInTheDocument()
+  expect(screen.getByRole('rowheader', { name: 'Saturday 16 January, today' })).toBeInTheDocument()
 })
 
 it('opens next month from the 16th', async () => {

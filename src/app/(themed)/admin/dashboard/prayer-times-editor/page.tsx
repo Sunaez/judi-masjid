@@ -8,6 +8,7 @@ import { PRAYER_TIME_KEYS } from '@/lib/normalizePrayerTimes'
 import { findJumps, findTimeProblems, hasAnyTime, TIME_LABELS, type DateProblems, type TimeProblem } from '@/lib/prayerTimeChecks'
 import { monthDates, monthOfDate, shiftMonth, type CellChange, type TimeKey } from '@/lib/timetableGrid'
 import AdminDialog from '../../AdminComponents/AdminDialog'
+import { useNow } from '../useTodaysTimes'
 import Notification from '../DashBoardComponents/Notification'
 import DayForm from './DayForm'
 import FillJamaat from './FillJamaat'
@@ -62,7 +63,7 @@ type Dialog = { kind: 'jamaat' } | { kind: 'sheet' } | { kind: 'discard' } | { k
 export default function PrayerTimesEditorPage() {
   const editor = useTimesEditor()
   const { saved, edits, restoredDays, loadMonths, valueOf, savedValue, timesOf, change, undo, redo, discard, save } = editor
-  const [today] = useState(() => mosqueDateKey())
+  const today = mosqueDateKey(useNow())
   // The month most likely to need work: next month from the 16th, as for timetable images.
   const [month, setMonth] = useState(() => shiftMonth(monthOfDate(today), Number(today.slice(0, 2)) > 15 ? 1 : 0))
   const [failedMonth, setFailedMonth] = useState<string | null>(null)

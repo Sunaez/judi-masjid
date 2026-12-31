@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import ManageTimetables from '../ManageTimetables'
 import { getTimetables, updateTimetable, uploadTimetable } from '@/lib/firebase/timetableStorage'
@@ -38,6 +38,24 @@ it('fills in next month late in the month, and uploads for those days', async ()
   await user.click(screen.getByRole('button', { name: 'Upload' }))
   await waitFor(() => expect(props.onSuccess).toHaveBeenCalled())
   expect(uploadTimetable).toHaveBeenCalledWith(expect.any(File), 'January 2027 timetable', { kind: 'month', startDate: '2027-01-01', endDate: '2027-01-31' }, [december], expect.any(Function))
+})
+
+it('moves on at midnight when the page is left open', async () => {
+  await open('2027-01-15T23:59:30Z')
+  expect(screen.getByLabelText(/What will visitors see on/)).toHaveValue('2027-01-15')
+  await act(async () => { await jest.advanceTimersByTimeAsync(31_000) })
+  expect(screen.getByLabelText(/What will visitors see on/)).toHaveValue('2027-01-16')
+  // From the 16th, a file whose name says nothing is for next month.
+  choose('IMG_1.jpg')
+  expect(screen.getByRole('button', { name: 'February 2027' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+it('notices the new day when the page comes back into view', async () => {
+  await open('2027-01-15T12:00:00Z')
+  jest.setSystemTime(new Date('2027-01-16T08:00:00Z'))
+  act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+  choose('IMG_1.jpg')
+  expect(screen.getByRole('button', { name: 'February 2027' })).toHaveAttribute('aria-pressed', 'true')
 })
 
 it('uses the days of the "Add" button pressed, not the date', async () => {
