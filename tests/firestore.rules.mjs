@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 
 let environment;
 before(async () => {
@@ -9,6 +9,8 @@ before(async () => {
     projectId: 'demo-judi-masjid',
     firestore: { rules: await readFile(new URL('../firestore.rules', import.meta.url), 'utf8') },
   });
+  // Admins are added in Firebase Console, which the rules don't apply to.
+  await environment.withSecurityRulesDisabled(context => setDoc(doc(context.firestore(), 'admins/listed-admin'), { name: 'Test admin' }));
 });
 after(async () => { await environment?.cleanup(); });
 
@@ -18,16 +20,17 @@ for (const path of [
   'prayerTimes/2026/09/06', 'weather/current', 'timetables/example',
   'future/example/nested/document',
 ]) {
-  test(`${path}: public reads, all writes require login, no admin claim required`, async () => {
-    const guest = environment.unauthenticatedContext().firestore();
-    const admin = environment.authenticatedContext('owner-created-user').firestore();
-    const guestRef = doc(guest, path);
-    const adminRef = doc(admin, path);
-    await assertFails(setDoc(guestRef, { currentAmount: 100, totalAmount: 200 }));
+  test(`${path}: anyone can read, only a listed admin can write`, async () => {
+    const guestRef = doc(environment.unauthenticatedContext().firestore(), path);
+    const strangerRef = doc(environment.authenticatedContext('signed-up-stranger').firestore(), path);
+    const adminRef = doc(environment.authenticatedContext('listed-admin').firestore(), path);
+    for (const ref of [guestRef, strangerRef]) await assertFails(setDoc(ref, { currentAmount: 100, totalAmount: 200 }));
     await assertSucceeds(setDoc(adminRef, { currentAmount: 100, totalAmount: 200 }));
-    await assertSucceeds(getDoc(guestRef));
-    await assertFails(updateDoc(guestRef, { currentAmount: 150 }));
-    await assertFails(deleteDoc(guestRef));
+    for (const ref of [guestRef, strangerRef]) {
+      await assertSucceeds(getDoc(ref));
+      await assertFails(updateDoc(ref, { currentAmount: 150 }));
+      await assertFails(deleteDoc(ref));
+    }
     await assertSucceeds(updateDoc(adminRef, { currentAmount: 150 }));
     await assertSucceeds(deleteDoc(adminRef));
   });
@@ -39,4 +42,27 @@ test('signed-out batches cannot bypass document permissions', async () => {
   batch.set(doc(db, 'settings/donation'), { currentAmount: 1, totalAmount: 2 });
   batch.set(doc(db, 'messages/batch'), { text: 'Unauthorized' });
   await assertFails(batch.commit());
+});
+
+test('the admin list cannot be changed or read through the website, even by an admin', async () => {
+  for (const uid of ['signed-up-stranger', 'listed-admin']) {
+    const db = environment.authenticatedContext(uid).firestore();
+    await assertFails(setDoc(doc(db, 'admins/signed-up-stranger'), { name: 'Me' }));
+    await assertFails(setDoc(doc(db, 'admins/signed-up-stranger/nested/document'), { name: 'Me' }));
+    await assertFails(deleteDoc(doc(db, 'admins/listed-admin')));
+    await assertFails(getDocs(collection(db, 'admins')));
+  }
+});
+
+test('an account can look up only its own place on the admin list', async () => {
+  const stranger = environment.authenticatedContext('signed-up-stranger').firestore();
+  await assertSucceeds(getDoc(doc(stranger, 'admins/signed-up-stranger')));
+  await assertFails(getDoc(doc(stranger, 'admins/listed-admin')));
+  await assertSucceeds(getDoc(doc(environment.authenticatedContext('listed-admin').firestore(), 'admins/listed-admin')));
+  await assertFails(getDoc(doc(environment.unauthenticatedContext().firestore(), 'admins/listed-admin')));
+});
+
+test('anyone can list a public collection', async () => {
+  await assertSucceeds(getDocs(collection(environment.unauthenticatedContext().firestore(), 'messages')));
+  await assertSucceeds(getDocs(collection(environment.unauthenticatedContext().firestore(), 'prayerTimes/2026/09')));
 });

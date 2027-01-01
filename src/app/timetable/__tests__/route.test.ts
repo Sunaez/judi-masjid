@@ -13,6 +13,8 @@ describe('GET /timetable', () => {
 
   beforeEach(() => {
     process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = 'judi-test'
+    process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET = 'judi-test.appspot.com'
+    delete process.env.FIREBASE_STORAGE_EMULATOR_HOST
     delete process.env.FIRESTORE_EMULATOR_HOST
     fetchMock.mockReset()
     global.fetch = fetchMock as unknown as typeof fetch
@@ -25,9 +27,9 @@ describe('GET /timetable', () => {
   })
 
   it('serves the timetable named in the link from Storage, inline or as a named attachment', async () => {
-    fetchMock.mockImplementation(async (url: string) =>
-      url.includes('firestore')
-        ? documentResponse({ label: 'December 2026', originalName: 'December 2026 Timetable.jpg', url: 'https://firebasestorage.googleapis.com/v0/b/x/o/timetables%2Fabc123.jpg?alt=media' })
+    fetchMock.mockImplementation(async (url: string | URL) =>
+      String(url).includes('firestore')
+        ? documentResponse({ label: 'December 2026', originalName: 'December 2026 Timetable.jpg', url: 'https://firebasestorage.googleapis.com/v0/b/judi-test.appspot.com/o/timetables%2Fabc123.jpg?alt=media' })
         : new Response(jpeg, { headers: { 'Content-Type': 'image/jpeg' } })
     )
 
@@ -69,6 +71,30 @@ describe('GET /timetable', () => {
     fetchMock.mockClear()
     expect((await GET(new Request('http://localhost/timetable?v=../settings/jumuah'))).status).toBe(404)
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['another website', 'https://evil.example/v0/b/judi-test.appspot.com/o/timetables%2Fabc123.jpg'],
+    ['a private address', 'http://169.254.169.254/latest/meta-data/'],
+    ['another project', 'https://firebasestorage.googleapis.com/v0/b/someone-else.appspot.com/o/timetables%2Fabc123.jpg'],
+    ['another folder', 'https://firebasestorage.googleapis.com/v0/b/judi-test.appspot.com/o/private%2Fabc123.jpg'],
+    ['a climb out of the folder', 'https://firebasestorage.googleapis.com/v0/b/judi-test.appspot.com/o/timetables%2F/../../../elsewhere'],
+    ['something that is not an address', 'abc123.jpg'],
+  ])('never fetches an image address in %s', async (_where, url) => {
+    fetchMock.mockResolvedValue(documentResponse({ label: 'December 2026', url }))
+    expect((await GET(new Request('http://localhost/timetable?v=abc123'))).status).toBe(404)
+    expect(fetchMock).toHaveBeenCalledTimes(1) // the document itself
+  })
+
+  it.each(['text/html', 'image/svg+xml', ''])('does not pass on a stored file of type "%s"', async contentType => {
+    fetchMock.mockImplementation(async (url: string | URL) =>
+      String(url).includes('firestore')
+        ? documentResponse({ url: 'https://firebasestorage.googleapis.com/v0/b/judi-test.appspot.com/o/timetables%2Fabc123.jpg?alt=media' })
+        : new Response(Buffer.from('<script>alert(1)</script>'), { headers: { 'Content-Type': contentType } })
+    )
+    const response = await GET(new Request('http://localhost/timetable?v=abc123'))
+    expect(response.status).toBe(502)
+    expect(await response.text()).not.toContain('<script>')
   })
 
   it('answers 502, not 404, when Firebase cannot be reached', async () => {

@@ -30,23 +30,32 @@ keyboard navigation, reduced motion and reduced transparency.
 
 ## Admin Access
 
-Admin access is controlled by Firebase Authentication. Any user account you
-manually create in Firebase Console can sign in to the admin page and perform
-admin writes.
+An admin needs two things:
 
-There is no `ADMIN_EMAILS` environment allowlist and no custom admin claim is
-required. Keep account creation restricted to Firebase Console, disable any
-users who should no longer have access, and do not add public sign-up to the
-app unless you also add a stricter role system.
+1. An account under Firebase Console > Authentication > Users.
+2. A document in the Firestore collection `admins` whose ID is that account's
+   **User UID** (shown in the same list). The document can hold anything, for
+   example a `name` field to remember whose it is.
 
-The checked-in `firestore.rules` file allows public reads. Every create, update
-and delete, including nested collections, requires a signed-in Firebase
-Authentication session. Donation settings use `settings/donation` and require
-no custom role or email allowlist. The weather endpoint does not write to Firestore.
+Having an account is not enough: without the document, the admin pages, the
+database, the timetable images and the page refresh all refuse. Anyone who signs
+in without it is shown their UID to pass on. The list can only be changed in
+Firebase Console, never through the website.
 
-Website deployment does **not** publish Firestore rules. If login works but
-saving donation settings reports insufficient permissions, deploy these rules
-to the same project as `NEXT_PUBLIC_FIREBASE_PROJECT_ID`:
+To remove an admin, delete their `admins` document. That works straight away in
+the database; also disable the account.
+
+Turn off public sign-up as well: Firebase Console > Authentication > Settings >
+User actions, and untick **Enable create (sign-up)**.
+
+`firestore.rules` and `storage.rules` allow public reads; only admins can write.
+`npm run test:rules` checks them against the local emulators.
+
+Website deployment does **not** publish the rules. After changing them, or if
+login works but saving reports insufficient permissions, add the `admins`
+documents first (so nobody is locked out), then deploy the rules to the same
+project as `NEXT_PUBLIC_FIREBASE_PROJECT_ID`. Firebase asks once for permission
+to let the storage rules read Firestore; say yes.
 
 ```bash
 npx firebase login
@@ -54,7 +63,7 @@ npm run deploy:rules -- --project YOUR_FIREBASE_PROJECT_ID
 ```
 
 Alternatively, paste `firestore.rules` into Firebase Console > Firestore Database
-> Rules and publish. Test the rules locally with `npm run test:rules` (Java 21+
+> Rules and `storage.rules` into Storage > Rules, and publish both. Test the rules locally with `npm run test:rules` (Java 21+
 required); the tests use an isolated demo project and do not touch production.
 
 ## Weather refresh

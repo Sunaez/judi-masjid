@@ -33,12 +33,29 @@ const IMAGE_TIMEOUT_MS = 15_000
 const DEFAULT_LABEL = 'Monthly timetable'
 const DOCUMENT_ID = /^[A-Za-z0-9_-]{1,128}$/
 const DATA_URL = /^data:(image\/(?:png|jpe?g));base64,([A-Za-z0-9+/=]+)$/
+const IMAGE_TYPES = ['image/png', 'image/jpeg']
+/** Uploads are at most 5 MB (see storage.rules). */
+const MAX_IMAGE_BYTES = 6 * 1024 * 1024
 
 function firestoreOrigin(): { origin: string; projectId: string } | null {
   const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim()
   if (!projectId) return null
   const emulator = process.env.FIRESTORE_EMULATOR_HOST?.trim()
   return { origin: emulator ? `http://${emulator}` : 'https://firestore.googleapis.com', projectId }
+}
+
+/**
+ * The address to read an uploaded image from, or null unless it is a file in this project's own
+ * Storage. The address is stored data, and whatever it returns is sent out under the site's own
+ * name, so the server must never fetch just any address.
+ */
+function storageUrl(value: string | undefined): URL | null {
+  const bucket = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET?.trim()
+  if (!value || !bucket || !URL.canParse(value)) return null
+  const url = new URL(value)
+  const emulator = process.env.FIREBASE_STORAGE_EMULATOR_HOST?.trim()
+  const origin = emulator ? `http://${emulator}` : 'https://firebasestorage.googleapis.com'
+  return url.origin === origin && url.pathname.startsWith(`/v0/b/${bucket}/o/timetables%2F`) ? url : null
 }
 
 type Cache = RequestInit & { next?: { revalidate?: number; tags?: string[] } }
@@ -114,13 +131,21 @@ export async function getTimetableImage(id: string | null): Promise<TimetableIma
   const fields = ((await response.json()) as { fields?: RestFields }).fields
   const nameFor = (contentType: string) =>
     timetableFileName(fields?.originalName?.stringValue, fields?.label?.stringValue, contentType)
-  const url = fields?.url?.stringValue
+  const savedUrl = fields?.url?.stringValue
 
-  if (url && /^https?:\/\//.test(url)) {
-    const image = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS) })
+  if (savedUrl) {
+    const url = storageUrl(savedUrl)
+    if (!url) {
+      console.warn(`[timetable] ${wanted} is not in this project's Storage, so it is not shown`)
+      return null
+    }
+    const image = await fetch(url, { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS) })
     if (!image.ok) throw new Error(`Storage HTTP ${image.status}`)
-    const contentType = image.headers.get('content-type') || fields?.contentType?.stringValue || 'image/jpeg'
-    return { body: await image.arrayBuffer(), contentType, fileName: nameFor(contentType) }
+    const contentType = image.headers.get('content-type')?.split(';')[0].trim().toLowerCase() ?? ''
+    if (!IMAGE_TYPES.includes(contentType)) throw new Error(`Storage returned "${contentType}", not an image`)
+    const body = await image.arrayBuffer()
+    if (body.byteLength > MAX_IMAGE_BYTES) throw new Error('The stored image is too large')
+    return { body, contentType, fileName: nameFor(contentType) }
   }
 
   // Saved without Storage: the image is a base64 data URL on the document itself.
