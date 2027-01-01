@@ -19,7 +19,6 @@ const eslintConfig = [
       "**/__tests__/**",
       "**/*.test.ts",
       "**/*.test.tsx",
-      "src/app/(themed)/test-prayer-transition/**",
     ],
   },
   {

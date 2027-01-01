@@ -61,19 +61,10 @@ it('keeps the display running, with last known day/night colours, when today has
   } finally { mockContext.prayerTimes = saved }
 })
 
-it('does not indefinitely block normal display on a stalled slideshow settings subscription', () => {
+it('shows the display at once, without waiting for the slideshow settings', () => {
   jest.mocked(subscribeSlideshowSettings).mockImplementation(() => jest.fn())
   render(<Display />)
-  act(() => { jest.advanceTimersByTime(60_000) })
-  expect(screen.queryByTestId('rotator')).toBeInTheDocument()
-})
-
-it('reattaches slideshow settings after a terminal subscription error', () => {
-  render(<Display />)
-  const onError = jest.mocked(subscribeSlideshowSettings).mock.calls[0][1]!
-  act(() => { onError({ message: 'permission denied', code: 'permission-denied' } as never) })
-  act(() => { jest.advanceTimersByTime(10 * 60_000) })
-  expect(jest.mocked(subscribeSlideshowSettings).mock.calls.length).toBeGreaterThan(1)
+  expect(screen.getByTestId('rotator')).toBeInTheDocument()
 })
 
 it.each([false, true])('animates the incoming screen when leaving downtime=%s', initial => {

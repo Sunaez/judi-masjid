@@ -4,8 +4,6 @@ import '../home.css'
 
 import dynamic from 'next/dynamic'
 import { usePathname, useRouter } from 'next/navigation'
-import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react'
-import { CheckCircle2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { usePrayerTimesContext } from '../../display/context/PrayerTimesContext'
@@ -18,6 +16,10 @@ const EidLanternBackdrop = dynamic(() => import('@/components/EidLanternBackdrop
 })
 
 const EidMubarakIntro = dynamic(() => import('./EidMubarakIntro'), {
+  loading: () => null,
+})
+
+const DonationReturn = dynamic(() => import('./DonationReturn'), {
   loading: () => null,
 })
 
@@ -34,52 +36,13 @@ export const LEGACY_HASH_ROUTES: Record<string, string> = {
   '#contact': '/contact',
 }
 
-function DonationThankYouOverlay({ onClose }: { onClose: () => void }) {
-  return (
-    <Dialog open onClose={onClose} className="public-theme relative z-50">
-      <div className="fixed inset-0 bg-[var(--overlay-darkest)]" aria-hidden="true" />
-      <div className="fixed inset-0 flex items-center justify-center overflow-y-auto px-4 py-8">
-        <DialogPanel
-          className="relative w-full max-w-lg rounded-lg border border-[var(--secondary-color)] bg-[var(--background-end)] p-6 text-[var(--text-color)] shadow-2xl md:p-8"
-        >
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close donation thank you message"
-            className="absolute right-4 top-4 inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--secondary-color)] bg-[var(--background-end)] text-[var(--accent-color)] transition hover:-translate-y-0.5 hover:shadow-md"
-          >
-            <X className="h-5 w-5" />
-          </button>
-
-          <span className="inline-flex h-14 w-14 items-center justify-center rounded-md bg-[var(--accent-color)] text-[var(--background-end)]">
-            <CheckCircle2 className="h-7 w-7" />
-          </span>
-
-          <p className="mt-5 text-sm font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">
-            Donation received
-          </p>
-          <DialogTitle
-            id="donation-thank-you-title"
-            className="mt-2 pr-10 text-2xl font-bold leading-tight text-[var(--accent-color)] md:text-3xl"
-          >
-            Jazakallah khair for your donation
-          </DialogTitle>
-          <p className="mt-4 leading-7 text-[var(--text-color)]">
-            May Allah accept it from you and place barakah in your giving. Your
-            support helps Al-Judi Masjid continue serving the community.
-          </p>
-        </DialogPanel>
-      </div>
-    </Dialog>
-  )
-}
-
 /** Header, notices, main landmark, donation thank-you and footer shared by every public page. */
 export default function SiteShell({ children }: { children: ReactNode }) {
   const { isEid } = usePrayerTimesContext()
   const pathname = usePathname()
   const router = useRouter()
-  const [showDonationThankYou, setShowDonationThankYou] = useState(false)
+  /** Stripe's ID for the donation someone has just come back from. */
+  const [donationSession, setDonationSession] = useState<string | null>(null)
   const previousPathname = useRef(pathname)
 
   // Old #section links (shared on WhatsApp, bookmarked) go to the matching page, on arrival
@@ -97,9 +60,8 @@ export default function SiteShell({ children }: { children: ReactNode }) {
 
   // Stripe returns to ?donation=success (on /donate now, on / for older sessions).
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('donation') === 'success') {
-      setShowDonationThankYou(true)
-    }
+    const query = new URLSearchParams(window.location.search)
+    if (query.get('donation') === 'success') setDonationSession(query.get('session_id') ?? '')
   }, [pathname])
 
   // Move focus to the new page's content after client-side navigation, as a full load would.
@@ -109,8 +71,8 @@ export default function SiteShell({ children }: { children: ReactNode }) {
     document.getElementById('main-content')?.focus({ preventScroll: true })
   }, [pathname])
 
-  const handleCloseDonationThankYou = useCallback(() => {
-    setShowDonationThankYou(false)
+  const handleCloseDonation = useCallback(() => {
+    setDonationSession(null)
 
     const url = new URL(window.location.href)
     url.searchParams.delete('donation')
@@ -132,8 +94,8 @@ export default function SiteShell({ children }: { children: ReactNode }) {
           {children}
         </main>
 
-        {showDonationThankYou && (
-          <DonationThankYouOverlay onClose={handleCloseDonationThankYou} />
+        {donationSession !== null && (
+          <DonationReturn sessionId={donationSession} onClose={handleCloseDonation} />
         )}
 
         {pathname === '/' && (

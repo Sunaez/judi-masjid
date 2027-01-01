@@ -71,6 +71,7 @@ export default function Rotator() {
     key === 'message' ? valid.length > 0
       : key === 'weather-message' ? weatherMessages.length > 0
       : key === 'prayer-table' || key === 'taraweh' ? !isPrayerSlotOver(key, prayerTimes, minute, jumuahTimes)
+      : key === 'date-time-weather' ? weatherData !== null
       : true;
   const active = slots.some(hasContent) ? slots : FALLBACK;
 
@@ -261,12 +262,12 @@ export default function Rotator() {
       case 'taraweh':
         return <Taraweh {...timing} tarawehTime={prayerTimes?.ishaJamaat ? addMinutesToTime(prayerTimes.ishaJamaat, TARAWEH_MINUTES_AFTER_ISHA) : '--:--'} />;
       case 'date-time-weather':
-        return (
+        return weatherData && (
           <DateTimeWeather
             {...timing}
-            temperature={weatherData?.temp ?? null}
-            condition={weatherData?.condition ?? 'Weather unavailable'}
-            iconCode={weatherData?.iconCode ?? ''}
+            temperature={weatherData.temp}
+            condition={weatherData.condition}
+            iconCode={weatherData.iconCode}
           />
         );
       case 'donation':

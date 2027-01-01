@@ -2,7 +2,6 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { recoveringSubscription } from '@/lib/recoveringSubscription';
 import { gsap } from 'gsap';
 import Rotator from './Components/Rotator';
 import PrayerTimeline from './Components/PrayerTimeline';
@@ -15,11 +14,8 @@ import IslamicBackdrop from './Components/IslamicBackdrop';
 import DisplayBoundary from './Components/DisplayBoundary';
 import { usePrayerTimesContext } from './context/PrayerTimesContext';
 import { useDebugContext } from './context/DebugContext';
-import {
-  isSlideshowWindowActive,
-  subscribeSlideshowSettings,
-  type SlideshowSettings,
-} from '@/lib/firebase/slideshowSettings';
+import { useSlideshowSettings } from '@/app/hooks/useSlideshowSettings';
+import { isSlideshowWindowActive } from '@/lib/firebase/slideshowSettings';
 
 // Transition duration in seconds
 const TRANSITION_DURATION = 1.2;
@@ -31,9 +27,7 @@ const TIMELINE_SECTION_HEIGHT_PERCENT = 35;
 function DisplayContent() {
   const { isLoading, isConnectionFailed, isDowntime: contextDowntime } = usePrayerTimesContext();
   const { downtimeOverride, downtimeOverrideActive } = useDebugContext();
-  const [slideshowSettings, setSlideshowSettings] =
-    useState<SlideshowSettings | null>(null);
-  const [slideshowSettingsLoaded, setSlideshowSettingsLoaded] = useState(false);
+  const slideshowSettings = useSlideshowSettings();
   const [slideshowNow, setSlideshowNow] = useState(() => new Date());
   const [viewport, setViewport] = useState(() => ({
     width: DISPLAY_BASE_WIDTH,
@@ -54,21 +48,6 @@ function DisplayContent() {
   const containerRef = useRef<HTMLDivElement>(null);
   const normalRef = useRef<HTMLDivElement>(null);
   const downtimeRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const unsubscribe = recoveringSubscription<SlideshowSettings>(subscribeSlideshowSettings,
-      (settings) => {
-        setSlideshowSettings(settings);
-        setSlideshowSettingsLoaded(true);
-      },
-      (error) => {
-        console.error('[Display] Failed to load slideshow settings:', error);
-        setSlideshowSettingsLoaded(true);
-      }
-    );
-
-    return () => unsubscribe();
-  }, []);
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -101,7 +80,7 @@ function DisplayContent() {
 
   // Handle transitions between modes
   useEffect(() => {
-    if (isLoading || !slideshowSettingsLoaded || displayMode === null) return;
+    if (isLoading || displayMode === null) return;
 
     const targetMode = isDowntime ? 'downtime' : 'normal';
 
@@ -183,14 +162,14 @@ function DisplayContent() {
     }, containerRef);
 
     return () => ctx.revert();
-  }, [isDowntime, isLoading, displayMode, slideshowSettingsLoaded, isSlideshowActive]);
+  }, [isDowntime, isLoading, displayMode, isSlideshowActive]);
 
   if (isSlideshowActive) {
     return <SlideshowOverlay />;
   }
 
   // Show loading state briefly
-  if (!slideshowSettingsLoaded || isLoading) {
+  if (isLoading) {
     return (
       <div
         className="flex h-full w-full items-center justify-center"

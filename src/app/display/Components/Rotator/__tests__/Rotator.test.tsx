@@ -5,8 +5,10 @@ import Rotator from '..'
 
 let mockSlides: DisplaySlide[] = []
 let mockMessages: unknown[] = []
+const WEATHER = { temp: 7, condition: 'Clouds', iconCode: '04d' }
+let mockWeather: typeof WEATHER | null = null
 jest.mock('@/app/hooks/useDisplaySlides', () => ({ useDisplaySlides: () => mockSlides }))
-jest.mock('@/app/hooks/useWeather', () => ({ useWeather: () => ({ weather: null }) }))
+jest.mock('@/app/hooks/useWeather', () => ({ useWeather: () => ({ weather: mockWeather }) }))
 jest.mock('../Messages', () => ({ __esModule: true, default: () => mockMessages }))
 const mockContext = {
   prayerTimes: { fajrJamaat: '06:15', dhuhrJamaat: '13:15', asrJamaat: '15:00', maghrib: '17:05', ishaJamaat: '19:30' },
@@ -46,6 +48,7 @@ beforeEach(() => {
   jest.useFakeTimers({ now: new Date('2027-01-05T10:00:00Z') })
   mockMounts.length = 0
   mockMessages = []
+  mockWeather = null
 })
 afterEach(() => jest.useRealTimers())
 
@@ -86,10 +89,20 @@ it('moves on from the prayer table when the last prayer has passed', () => {
   expect([shown(), next()]).toEqual(['feedback', 'feedback'])
 })
 
+it('leaves out the weather slide until the weather is known', () => {
+  mockSlides = on('date-time-weather', 'welcome', 'feedback')
+  const { rerender } = render(<Rotator />)
+  expect([shown(), next(), next()]).toEqual(['welcome', 'feedback', 'welcome'])
+  mockWeather = WEATHER
+  rerender(<Rotator />)
+  expect([next(), next()]).toEqual(['feedback', 'date-time-weather'])
+})
+
 it('starts over with the new slides when the admin changes them', () => {
   mockSlides = on('welcome', 'donation', 'feedback')
   const { rerender } = render(<Rotator />)
   expect(next()).toBe('donation')
+  mockWeather = WEATHER
   mockSlides = on('date-time-weather', 'welcome')
   rerender(<Rotator />)
   expect([shown(), next()]).toEqual(['date-time-weather', 'welcome'])

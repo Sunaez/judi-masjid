@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
 
 import {
+  CHECKOUT_SESSION_ID,
   DONATION_RANGE,
   isDonationFrequency,
   toDonationAmountInPence,
@@ -31,7 +32,6 @@ const rateLimit = createRateLimit({ limit: 40, windowMs: 60_000 })
 
 const UNAVAILABLE_MESSAGE =
   'Online donations are not available right now. Please try again later or contact the masjid.'
-const CHECKOUT_SESSION_ID = /^cs_(?:test|live)_[A-Za-z0-9]{1,200}$/
 
 function refuseIfTooMany(request: NextRequest) {
   const retryAfter = rateLimit.check(visitorAddress(request.headers))

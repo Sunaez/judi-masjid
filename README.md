@@ -12,6 +12,14 @@ npm run dev
 ```
 
 Open http://localhost:3000. Before committing, run `npm test`, `npm run lint` and `npm run build`.
+GitHub runs the same checks, plus `npm run test:rules`, on every pull request.
+
+## Prayer times
+
+Each day is a Firestore document at `prayerTimes/{yyyy}/{mm}/{dd}`, such as `prayerTimes/2027/01/05`,
+with a `date` (`05/01/2027`) and its times as `HH:mm`: `fajrStart`, `fajrJamaat`, `sunrise`,
+`dhuhrStart`, `dhuhrJamaat`, `asrStart`, `asrJamaat`, `maghrib`, `ishaStart` and `ishaJamaat`. Admins
+edit them in Admin > Prayer times, which can also compare them with the masjid's Google Sheet.
 
 ## Public appearance
 

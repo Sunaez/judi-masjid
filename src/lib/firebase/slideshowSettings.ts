@@ -97,7 +97,7 @@ export function dailyTimeToMinutes(value: string | null): number | null {
   return Number(match[1]) * 60 + Number(match[2]);
 }
 
-function normalizeSlideshowSettings(data: unknown): SlideshowSettings {
+export function normalizeSlideshowSettings(data: unknown): SlideshowSettings {
   if (!data || typeof data !== 'object') {
     return DEFAULT_SLIDESHOW_SETTINGS;
   }
