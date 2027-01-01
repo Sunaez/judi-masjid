@@ -17,7 +17,6 @@
 getPrayerTimesByDate(dateStr)       // Get prayer times for specific date
 savePrayerTimes(dateStr, times)     // Save single date
 batchSavePrayerTimes(array)         // Bulk save multiple dates
-syncFromCSV(csvUrl)                 // Sync from Google Sheets CSV
 ```
 
 ### 2. New Firebase Hook
@@ -98,8 +97,6 @@ prayerTimes/
   │   │   └── ...
   │   └── 12/
   │       └── ...
-  └── legacy/
-      └── [archived old dates]
 ```
 
 **Why This Structure?**
@@ -312,7 +309,6 @@ const prayerTime = await getPrayerTimesByDate('01/11/2025');
 
 ### Unchanged (Still Work!)
 - ✅ `src/app/FetchPrayerTimes.tsx` (interface still used)
-- ✅ `src/app/display/usePrayerTimes.ts` (can be removed later)
 - ✅ All display components (use context, so automatically updated)
 
 ---
@@ -339,7 +335,6 @@ const prayerTime = await getPrayerTimesByDate('01/11/2025');
 - 🗄️ Scalable data structure
 - 🔐 Secure with Firestore rules
 - 📦 Easy backups (Firestore export)
-- 🗂️ Legacy archive system
 
 ---
 

@@ -7,7 +7,7 @@
 // HTML. The image itself is served by the /timetable route, which reads it from Firebase
 // Storage or decodes the base64 (`imageData`).
 import { PRAYER_TIMES_REVALIDATE_SECONDS } from '@/lib/server/prayerTimes'
-import { SITE_SETTINGS_CACHE_TAG } from '@/lib/server/jumuahTimes'
+import { SITE_SETTINGS_CACHE_TAG } from '@/lib/server/siteSettings'
 import { timetableFileName } from '@/lib/timetableFile'
 import { mosqueToday, periodOf, pickTimetables, type TimetablePeriod } from '@/lib/timetableSchedule'
 

@@ -43,6 +43,8 @@ export default function Donation({ displayDuration }: DonationProps) {
 
   const { currentAmount, totalAmount } = settings ?? { currentAmount: 0, totalAmount: 1 };
   const progressPercent = (currentAmount / totalAmount) * 100;
+  const barPercent = Math.min(progressPercent, 100);
+  const goalMet = currentAmount >= totalAmount;
   const hasSettings = settings !== null;
 
   useEffect(() => {
@@ -127,7 +129,7 @@ export default function Donation({ displayDuration }: DonationProps) {
     >
       <div className="grid grid-cols-[1.15fr_0.85fr] items-center gap-20">
         <div className="flex flex-col justify-center">
-          <div className="donation-detail mb-8 flex items-center gap-6">
+          <div className="donation-detail mb-6 flex items-center gap-6">
             <div
               className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl"
               style={{
@@ -139,23 +141,24 @@ export default function Donation({ displayDuration }: DonationProps) {
             </div>
             <p
               className="text-3xl font-semibold uppercase tracking-[0.16em]"
-              style={{ color: 'var(--secondary-color)' }}
+              style={{ color: 'var(--text-muted)' }}
             >
               Al-Judi Masjid fundraising appeal
             </p>
           </div>
 
           <h2 className="donation-detail max-w-4xl text-7xl font-bold leading-[1.08]">
-            Together, we can reach our
+            {goalMet ? 'Together, we reached our' : 'Together, we can reach our'}
             <span style={{ color: 'var(--accent-color)' }}>
               {' '}
-              {formatPounds(totalAmount)} goal.
+              {formatPounds(totalAmount)} goal{goalMet ? '!' : '.'}
             </span>
           </h2>
 
-          <p className="donation-detail mt-7 max-w-3xl text-3xl leading-relaxed opacity-75">
-            Your support helps us continue serving and strengthening our
-            community.
+          <p className="donation-detail mt-5 max-w-3xl text-3xl leading-relaxed opacity-75">
+            {goalMet
+              ? 'Jazakallah khair to everyone who gave. May Allah accept it from you.'
+              : 'Your support helps us continue serving and strengthening our community.'}
           </p>
         </div>
 
@@ -168,7 +171,7 @@ export default function Donation({ displayDuration }: DonationProps) {
           <div className="text-center">
             <p
               className="mb-2 text-3xl font-semibold uppercase tracking-[0.14em]"
-              style={{ color: 'var(--secondary-color)' }}
+              style={{ color: 'var(--text-muted)' }}
             >
               Raised so far
             </p>
@@ -188,12 +191,12 @@ export default function Donation({ displayDuration }: DonationProps) {
         </div>
       </div>
 
-      <div className="donation-detail mt-10">
-        <div className="mb-5 flex items-end justify-between">
+      <div className="donation-detail mt-6">
+        <div className="mb-4 flex items-end justify-between">
           <div>
             <p
               className="mb-1 text-2xl font-semibold uppercase tracking-[0.12em]"
-              style={{ color: 'var(--secondary-color)' }}
+              style={{ color: 'var(--text-muted)' }}
             >
               Current total
             </p>
@@ -202,7 +205,7 @@ export default function Donation({ displayDuration }: DonationProps) {
           <div className="text-right">
             <p
               className="mb-1 text-2xl font-semibold uppercase tracking-[0.12em]"
-              style={{ color: 'var(--secondary-color)' }}
+              style={{ color: 'var(--text-muted)' }}
             >
               Fundraising target
             </p>
@@ -218,13 +221,13 @@ export default function Donation({ displayDuration }: DonationProps) {
             aria-label={`${formatPounds(currentAmount)} raised of ${formatPounds(totalAmount)}`}
             aria-valuemin={0}
             aria-valuemax={totalAmount}
-            aria-valuenow={currentAmount}
+            aria-valuenow={Math.min(currentAmount, totalAmount)}
           >
             <div
               ref={meterRef}
               className="h-full rounded-full"
               style={{
-                width: `${progressPercent}%`,
+                width: `${barPercent}%`,
                 backgroundColor: 'var(--accent-color)',
                 transition: 'width 700ms ease',
               }}
@@ -255,19 +258,21 @@ export default function Donation({ displayDuration }: DonationProps) {
           <div
             className="absolute top-1/2 z-20 h-14 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full"
             style={{
-              left: `${progressPercent}%`,
+              left: `${barPercent}%`,
               backgroundColor: 'var(--text-color)',
               transition: 'left 700ms ease',
             }}
           />
         </div>
 
-        <div className="mt-4 flex items-center justify-between text-2xl font-semibold">
+        <div className="mt-3 flex items-center justify-between text-2xl font-semibold">
           <span style={{ color: 'var(--accent-color)' }}>
             Thank you for every contribution
           </span>
           <span>
-            {formatPounds(totalAmount - currentAmount)} still to raise
+            {currentAmount > totalAmount ? `${formatPounds(currentAmount - totalAmount)} above our target`
+              : goalMet ? 'Target reached'
+              : `${formatPounds(totalAmount - currentAmount)} still to raise`}
           </span>
         </div>
       </div>

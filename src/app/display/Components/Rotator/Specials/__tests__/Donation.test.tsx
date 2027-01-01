@@ -71,6 +71,20 @@ describe('Donation rotator slide', () => {
     ).toHaveAttribute('aria-valuemax', '750000');
   });
 
+  it('thanks everyone once the goal is met, with a full bar', () => {
+    let emit!: (settings: DonationSettings) => void;
+    mockedSubscribe.mockImplementation(onChange => { emit = onChange; return jest.fn(); });
+    render(<Donation displayDuration={20_000} />);
+    act(() => emit({ currentAmount: 500_000, totalAmount: 500_000 }));
+    expect(screen.getByRole('heading')).toHaveTextContent('Together, we reached our £500,000 goal!');
+    expect(screen.getByText('Target reached')).toBeInTheDocument();
+
+    act(() => emit({ currentAmount: 520_000, totalAmount: 500_000 }));
+    expect(screen.getByText('£20,000 above our target')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '500000');
+    expect(screen.getByRole('progressbar').firstChild).toHaveStyle({ width: '100%' });
+  });
+
   it('keeps the last verified totals when the next rotation cannot load settings', () => {
     mockedSubscribe.mockImplementation(onChange => {
       onChange({ currentAmount: 321_000, totalAmount: 750_000 });

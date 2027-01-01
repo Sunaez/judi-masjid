@@ -69,6 +69,8 @@ export default function DonationSettings({
     ? 0
     : (parsedCurrentAmount / parsedTotalAmount) * 100;
 
+  const goalMet = !validationError && parsedCurrentAmount >= parsedTotalAmount;
+
   const handleSave = async () => {
     const error = validateDonationSettings(
       parsedCurrentAmount,
@@ -123,7 +125,7 @@ export default function DonationSettings({
               {formatPounds(parsedTotalAmount)}
             </p>
             <p className="font-semibold text-[var(--accent-color)]">
-              {progressPercent.toFixed(1).replace(/\.0$/, '')}% complete
+              {goalMet ? 'Goal reached' : `${progressPercent.toFixed(1).replace(/\.0$/, '')}% complete`}
             </p>
           </div>
         )}
@@ -176,10 +178,11 @@ export default function DonationSettings({
             >
               <div
                 className="h-full rounded-full bg-[var(--accent-color)] transition-[width] duration-300"
-                style={{ width: `${progressPercent}%` }}
+                style={{ width: `${Math.min(progressPercent, 100)}%` }}
               />
             </div>
 
+            {goalMet && <p className="mt-3 text-sm">The display will thank everyone for reaching the goal.</p>}
             {validationError && (
               <p
                 className="mt-3 text-sm font-medium text-[var(--status-error)]"

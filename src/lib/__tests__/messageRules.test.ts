@@ -25,6 +25,21 @@ describe('when a message shows', () => {
     expect(londonDay(new Date('2027-01-31T23:59:00Z'))).toBe('2027-01-31')
     expect(londonDay(new Date('2027-07-31T23:00:00Z'))).toBe('2027-08-01')
   })
+  it('carries on past midnight around a prayer', () => {
+    const rule = message({}, { type: 'prayer', entries: [{ name: 'Isha', when: 'after', duration: 90 }, { name: 'Fajr', when: 'before', duration: 30 }] })
+    const summer = { ...moment, prayerTimes: { ...moment.prayerTimes!, ishaJamaat: '23:15', fajrJamaat: '00:20' } }
+    const due = (...times: number[]) => times.map(minute => isMessageDue(rule, { ...summer, minute }))
+    expect(due(23 * 60 + 14, 23 * 60 + 15, 0, 45, 46)).toEqual([false, true, true, true, false])
+    const before = message({}, { type: 'prayer', entries: [{ name: 'Fajr', when: 'before', duration: 30 }] })
+    expect([23 * 60 + 49, 23 * 60 + 50, 20, 21].map(minute => isMessageDue(before, { ...summer, minute }))).toEqual([false, true, true, false])
+  })
+  it("goes by Jumu'ah for a rule about Dhuhr on a Friday", () => {
+    const rule = message({}, { type: 'prayer', entries: [{ name: 'Dhuhr', when: 'after', duration: 10 }] })
+    const atJumuah = { ...moment, minute: 12 * 60 + 50 }
+    expect(isMessageDue(rule, { ...atJumuah, jumuahTime: '12:45' })).toBe(true)
+    expect(isMessageDue(rule, { ...moment, jumuahTime: '12:45' })).toBe(false)
+    expect(isMessageDue(rule, atJumuah)).toBe(false)
+  })
   it('needs every rule to match', () => {
     expect(isMessageDue(message({}, friday, { type: 'time', entries: [{ from: '13:00', to: '14:00' }] }), moment)).toBe(true)
     expect(isMessageDue(message({}, friday, { type: 'time', entries: [{ from: '18:00', to: '19:00' }] }), moment)).toBe(false)

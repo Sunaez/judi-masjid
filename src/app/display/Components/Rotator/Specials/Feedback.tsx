@@ -39,7 +39,7 @@ export default function Feedback({ displayDuration }: FeedbackProps) {
       // Idle: gentle pulse on the link text
       tl.to(
         linkRef.current,
-        { scale: 1.02, repeat: 1, yoyo: true, duration: idleDur / 2, ease: 'sine.inOut' },
+        { scale: 1.02, repeat: 1, yoyo: true, duration: idleDur / 4, ease: 'sine.inOut' },
         `+=${idleDur / 4}`
       );
 
@@ -47,7 +47,7 @@ export default function Feedback({ displayDuration }: FeedbackProps) {
       tl.to(
         containerRef.current,
         { autoAlpha: 0, y: -20, duration: exitDur, ease: 'power1.in' },
-        `+=${idleDur / 2}`
+        totalSec - exitDur
       );
     }, containerRef);
 

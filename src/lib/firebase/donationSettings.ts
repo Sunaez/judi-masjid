@@ -49,10 +49,6 @@ export function validateDonationSettings(
     return 'The donation target must be greater than zero.';
   }
 
-  if (currentAmount >= totalAmount) {
-    return 'The donation target must be greater than the current amount.';
-  }
-
   return null;
 }
 

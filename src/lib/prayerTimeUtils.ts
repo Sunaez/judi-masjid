@@ -16,6 +16,8 @@ const DOWNTIME_END_BEFORE_JAMAAT_MINUTES = 60
 /** Taraweh is taken to start this long after Isha jama'at. */
 export const TARAWEH_MINUTES_AFTER_ISHA = 20
 
+export const JUMUAH = "Jumu'ah"
+
 export interface JamaatRow {
   name: string
   /** null when missing from the timetable. */
@@ -95,10 +97,21 @@ export function isInDowntimeWindow(
   )
 }
 
-export function getJamaatRows(prayerTimes: PrayerTimes, includeTaraweh: boolean): JamaatRow[] {
+/**
+ * The day's jama'ats in order. Given the Jumu'ah times, Jumu'ah takes Dhuhr's place when `date` is a
+ * Friday in London.
+ */
+export function getJamaatRows(
+  prayerTimes: PrayerTimes,
+  includeTaraweh: boolean,
+  jumuahTimes?: JumuahTimes,
+  date: Date = new Date()
+): JamaatRow[] {
   const rows: JamaatRow[] = [
     { name: 'Fajr', startTime: prayerTimes.fajrStart, jamaatTime: prayerTimes.fajrJamaat },
-    { name: 'Dhuhr', startTime: prayerTimes.dhuhrStart, jamaatTime: prayerTimes.dhuhrJamaat },
+    jumuahTimes && isFriday(date)
+      ? { name: JUMUAH, startTime: prayerTimes.dhuhrStart, jamaatTime: getJumuahTime(date, jumuahTimes) }
+      : { name: 'Dhuhr', startTime: prayerTimes.dhuhrStart, jamaatTime: prayerTimes.dhuhrJamaat },
     { name: 'Asr', startTime: prayerTimes.asrStart, jamaatTime: prayerTimes.asrJamaat },
     { name: 'Maghrib', startTime: prayerTimes.maghrib, jamaatTime: prayerTimes.maghrib },
     { name: 'Isha', startTime: prayerTimes.ishaStart, jamaatTime: prayerTimes.ishaJamaat },
@@ -117,8 +130,13 @@ export function getJamaatRows(prayerTimes: PrayerTimes, includeTaraweh: boolean)
 }
 
 /** Jama'ats with a time; a missing one is skipped. */
-export function getPostPrayerEvents(prayerTimes: PrayerTimes, includeTaraweh: boolean): PostPrayerEvent[] {
-  return getJamaatRows(prayerTimes, includeTaraweh).flatMap(row =>
+export function getPostPrayerEvents(
+  prayerTimes: PrayerTimes,
+  includeTaraweh: boolean,
+  jumuahTimes?: JumuahTimes,
+  date?: Date
+): PostPrayerEvent[] {
+  return getJamaatRows(prayerTimes, includeTaraweh, jumuahTimes, date).flatMap(row =>
     row.jamaatTime ? [{ name: row.name, time: row.jamaatTime }] : []
   )
 }
@@ -128,12 +146,13 @@ export function findActivePostPrayerEvent(
   now: Date,
   includeTaraweh: boolean,
   windowMinutes: number = 5,
-  delayMinutes: number = 0
+  delayMinutes: number = 0,
+  jumuahTimes?: JumuahTimes
 ): ActivePostPrayerEvent | null {
   if (!prayerTimes) return null
 
   const nowMinutes = mosqueMinutes(now)
-  const events = getPostPrayerEvents(prayerTimes, includeTaraweh)
+  const events = getPostPrayerEvents(prayerTimes, includeTaraweh, jumuahTimes, now)
 
   let activeEvent: ActivePostPrayerEvent | null = null
 
@@ -176,12 +195,7 @@ export function getNextPrayer(
   jumuahTimes?: JumuahTimes
 ): NextPrayer | null {
   if (!prayerTimes) return null
-  const rows = getJamaatRows(prayerTimes, false).map(row =>
-    row.name === 'Dhuhr' && jumuahTimes && isFriday(now)
-      ? { name: "Jumu'ah", time: getJumuahTime(now, jumuahTimes) }
-      : { name: row.name, time: row.jamaatTime }
-  )
-  for (const { name, time } of rows) {
+  for (const { name, jamaatTime: time } of getJamaatRows(prayerTimes, false, jumuahTimes, now)) {
     if (!time) continue
     const [hours, minutes] = time.split(':').map(Number)
     const at = mosqueTimeOnDate(hours, minutes, now)
@@ -217,11 +231,8 @@ export function getAthanPhase(
   jumuahTimes?: JumuahTimes
 ): AthanPhase | null {
   if (!prayerTimes) return null
-  const friday = Boolean(jumuahTimes) && isFriday(now)
-  for (const { name, startTime, jamaatTime } of getJamaatRows(prayerTimes, false)) {
+  for (const { name, startTime, jamaatTime: time } of getJamaatRows(prayerTimes, false, jumuahTimes, now)) {
     if (name === 'Maghrib' || !startTime) continue
-    const jumuah = friday && name === 'Dhuhr'
-    const time = jumuah ? getJumuahTime(now, jumuahTimes) : jamaatTime
     const gap = time ? timeToMinutes(time) - timeToMinutes(startTime) : null
     if (name === 'Isha' && (gap === null || gap < ISHA_MIN_GAP_MINUTES)) continue
     if (gap !== null && gap <= 0) continue
@@ -229,14 +240,14 @@ export function getAthanPhase(
     const [hours, minutes] = startTime.split(':').map(Number)
     const at = mosqueTimeOnDate(hours, minutes, now)
     const sinceAthan = now.getTime() - at.getTime()
-    const minutesToJamaat = jamaatTime ? timeToMinutes(jamaatTime) - timeToMinutes(startTime) : 0
-    const messageMs = minutesToJamaat > 0 ? Math.min(ATHAN_MESSAGE_MS, (minutesToJamaat - 1) * 60_000) : ATHAN_MESSAGE_MS
+    const messageMs = gap === null ? ATHAN_MESSAGE_MS : Math.min(ATHAN_MESSAGE_MS, (gap - 1) * 60_000)
     if (sinceAthan < -ATHAN_COUNTDOWN_MS || sinceAthan >= messageMs) continue
     return {
       phase: sinceAthan < 0 ? 'countdown' : 'athan',
-      name,
+      // The athan itself is still Dhuhr's.
+      name: name === JUMUAH ? 'Dhuhr' : name,
       at,
-      jamaat: time ? { label: jumuah ? "Jumu'ah" : "Jama'at", time } : null,
+      jamaat: time ? { label: name === JUMUAH ? JUMUAH : "Jama'at", time } : null,
     }
   }
   return null

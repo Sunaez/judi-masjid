@@ -16,7 +16,6 @@ import { useWeather } from '@/app/hooks/useWeather';
 import { withTimeout } from '@/lib/withTimeout';
 import { readTimetable, cacheTimetable } from '@/lib/timetableCache';
 import { getJamaatRows, timeToMinutes, type JamaatRow } from '@/lib/prayerTimeUtils';
-import { getJumuahTime, isFriday } from '@/lib/jumuah';
 import { useJumuahTimes } from '@/app/hooks/useJumuahTimes';
 import { ISLAMIC_CALENDAR_LOCALE } from '@/lib/islamicDate';
 import { mosqueParts, mosqueTimeOnDate, MOSQUE_TIME_ZONE } from '@/lib/mosqueClock';
@@ -68,11 +67,7 @@ export default function DowntimeDisplay() {
   const prayerTimesDate = mosqueTimeOnDate(12, 0, now, isAfterMidnight ? 0 : 1);
 
   // The night before Friday (Thursday evening until Fajr), Jumu'ah takes Dhuhr's place.
-  const rows = displayPrayerTimes && getJamaatRows(displayPrayerTimes, false).map(row =>
-    row.name === 'Dhuhr' && isFriday(prayerTimesDate)
-      ? { ...row, name: "Jumu'ah", jamaatTime: getJumuahTime(prayerTimesDate, jumuahTimes) }
-      : row
-  );
+  const rows = displayPrayerTimes && getJamaatRows(displayPrayerTimes, false, jumuahTimes, prayerTimesDate);
 
   const prayerTimesDateLabel = prayerTimesDate.toLocaleDateString('en-GB', { timeZone: MOSQUE_TIME_ZONE,
     weekday: 'long',

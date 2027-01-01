@@ -1,5 +1,7 @@
 import { getDocs, onSnapshot } from 'firebase/firestore'
+import { subscribeDisplaySlides } from '../displaySlides'
 import { subscribeDonationSettings } from '../donationSettings'
+import { subscribeEidPrayer } from '../eidPrayerSettings'
 import { subscribeJumuahTimes } from '../jumuahSettings'
 import { subscribeMessages } from '../messages'
 import { subscribeSlideshowSettings } from '../slideshowSettings'
@@ -20,6 +22,8 @@ describe.each([
   ['donation settings', subscribeDonationSettings],
   ['slideshow settings', subscribeSlideshowSettings],
   ['messages', subscribeMessages],
+  ['slides', subscribeDisplaySlides],
+  ['Eid prayer', subscribeEidPrayer],
 ])('%s', (_name, subscribe) => {
   it('are not replaced by defaults while offline, only when the server says there are none', async () => {
     const onChange = jest.fn()

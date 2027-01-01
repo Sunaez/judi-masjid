@@ -22,6 +22,15 @@ describe('isPrayerSlotOver', () => {
   })
 })
 
+it("goes by Jumu'ah instead of Dhuhr on a Friday", () => {
+  jest.useFakeTimers({ now: new Date('2027-01-08T13:00:00Z') })
+  const dhuhrOnly = { dhuhrJamaat: '13:15' } as PrayerTimes
+  expect(isPrayerSlotOver('prayer-table', dhuhrOnly, 13 * 60, { winter: '12:45', summer: '13:30' })).toBe(true)
+  jest.setSystemTime(new Date('2027-01-07T13:00:00Z'))
+  expect(isPrayerSlotOver('prayer-table', dhuhrOnly, 13 * 60, { winter: '12:45', summer: '13:30' })).toBe(false)
+  jest.useRealTimers()
+})
+
 describe('getRotatorSlotOrder', () => {
   it('includes taraweh slide during Ramadan', () => {
     expect(getRotatorSlotOrder(true, false)).toEqual([

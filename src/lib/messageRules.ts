@@ -42,15 +42,18 @@ export interface Moment {
   weekday: string
   today: string
   prayerTimes: PrayerTimes | null
+  /** The Jumu'ah jama'at when it is Friday: a rule about Dhuhr then goes by it. */
+  jumuahTime?: string | null
   weather: string | null
 }
 
+const MINUTES_PER_DAY = 24 * 60
 const toMinutes = (time: string) => {
   const [hours, minutes] = time.split(':').map(Number)
   return hours * 60 + minutes
 }
 
-function conditionMatches(condition: ConditionData, { minute, weekday, prayerTimes, weather }: Moment): boolean {
+function conditionMatches(condition: ConditionData, { minute, weekday, prayerTimes, jumuahTime, weather }: Moment): boolean {
   if (!isValidCondition(condition)) return false
   switch (condition.type) {
     case 'normal':
@@ -65,10 +68,12 @@ function conditionMatches(condition: ConditionData, { minute, weekday, prayerTim
       return condition.entries.some(({ name, when, duration }) => {
         // Maghrib has no separate jama'at time.
         const prayer = name.toLowerCase()
-        const time = prayerTimes?.[(prayer === 'maghrib' ? 'maghrib' : `${prayer}Jamaat`) as keyof PrayerTimes]
+        const time = (prayer === 'dhuhr' && jumuahTime) || prayerTimes?.[(prayer === 'maghrib' ? 'maghrib' : `${prayer}Jamaat`) as keyof PrayerTimes]
         if (!time) return false
-        const since = minute - toMinutes(time)
-        return (when !== 'after' && since <= 0 && since >= -duration) || (when !== 'before' && since >= 0 && since <= duration)
+        // Either way round the clock, so "60 min after Isha" carries on past midnight.
+        const since = (minute - toMinutes(time) + MINUTES_PER_DAY) % MINUTES_PER_DAY
+        const until = (MINUTES_PER_DAY - since) % MINUTES_PER_DAY
+        return (when !== 'after' && until <= duration) || (when !== 'before' && since <= duration)
       })
     case 'weather':
       return condition.entries.some(entry => weatherMatches(entry.weather, weather))

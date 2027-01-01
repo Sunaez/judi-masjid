@@ -14,13 +14,10 @@ import {
   isRamadanDate,
   isRamadanPeriod,
 } from '@/lib/islamicDate';
-import { isEidAlAdhaGreetingActive } from '@/lib/eidPrayerNotice';
+import { DEFAULT_EID_PRAYER, isEidGreetingActive, type EidPrayer } from '@/lib/eidPrayer';
 import { isInDowntimeWindow } from '@/lib/prayerTimeUtils';
 import { DEFAULT_JUMUAH_TIMES, type JumuahTimes } from '@/lib/jumuah';
 import type { PublicTimetable } from '@/lib/server/activeTimetable';
-
-// Temporary preview flag so Eid visuals/messages can be reviewed outside 1-3 Shawwal.
-const FORCE_EID_AL_FITR_PREVIEW = false;
 
 interface PrayerTimesContextValue {
   // Today's times. A field is null when that time is missing: skip it, never guess it.
@@ -49,9 +46,9 @@ interface PrayerTimesContextValue {
   isLastTenRamadanDays: boolean;
   // Whether today is within Eid al-Fitr (1-3 Shawwal)
   isEidAlFitr: boolean;
-  // Whether the Eid al-Adha greeting should be shown
-  isEidAlAdha: boolean;
-  // Whether any Eid greeting should be shown
+  // The Eid prayer from the admin settings.
+  eidPrayer: EidPrayer;
+  // Whether the Eid greeting should be shown: on 1-3 Shawwal, and around the Eid set in the admin.
   isEid: boolean;
   // Whether we're simulating a connection error (debug/testing)
   isSimulatingConnectionError: boolean;
@@ -71,11 +68,13 @@ export function PrayerTimesProvider({
   children,
   initialTimes = null,
   jumuahTimes = DEFAULT_JUMUAH_TIMES,
+  eidPrayer = DEFAULT_EID_PRAYER,
   timetables = NO_TIMETABLES,
 }: {
   children: ReactNode;
-  /** Jumu'ah times read on the server (the public site); the display uses its own live listener. */
+  /** Read on the server for the public site; live for the display (DisplayPrayerTimesProvider). */
   jumuahTimes?: JumuahTimes;
+  eidPrayer?: EidPrayer;
   /** The current and coming timetable images, read on the server. */
   timetables?: PublicTimetable[];
   /** Today's times rendered on the server, so the page has them before JavaScript runs. */
@@ -133,9 +132,8 @@ export function PrayerTimesProvider({
   const isRamadanPeriodActive = isRamadanPeriod(now);
   const isFirstTenRamadanDays = isFirstTenDaysOfRamadan(now);
   const isLastTenRamadanDays = isLastTenDaysOfRamadan(now);
-  const isEidAlFitr = FORCE_EID_AL_FITR_PREVIEW || isEidAlFitrDate(now);
-  const isEidAlAdha = isEidAlAdhaGreetingActive(now.getTime());
-  const isEid = isEidAlFitr || isEidAlAdha;
+  const isEidAlFitr = isEidAlFitrDate(now);
+  const isEid = isEidAlFitr || isEidGreetingActive(eidPrayer, now.getTime());
 
   // Ref to store the interval ID so we can clean it up properly
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -214,7 +212,7 @@ export function PrayerTimesProvider({
     isFirstTenRamadanDays,
     isLastTenRamadanDays,
     isEidAlFitr,
-    isEidAlAdha,
+    eidPrayer,
     isEid,
 
     // Debug/testing controls (safe to call from any consumer).

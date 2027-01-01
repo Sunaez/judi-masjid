@@ -5,7 +5,7 @@ import { revalidatePath, revalidateTag } from 'next/cache'
 import { NextResponse } from 'next/server'
 
 import { FirebaseAdminConfigError, getFirebaseAdminAuth } from '@/lib/firebaseAdmin'
-import { SITE_SETTINGS_CACHE_TAG } from '@/lib/server/jumuahTimes'
+import { SITE_SETTINGS_CACHE_TAG } from '@/lib/server/siteSettings'
 import { PRAYER_TIMES_CACHE_TAG } from '@/lib/server/prayerTimes'
 
 export async function POST(request: Request) {
