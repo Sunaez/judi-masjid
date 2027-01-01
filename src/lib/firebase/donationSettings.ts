@@ -9,6 +9,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { ensureAdminAccess } from '../adminClient';
+import { isOfflineGuess, offlineError } from './offlineGuess';
 
 export interface DonationSettings {
   currentAmount: number;
@@ -87,6 +88,7 @@ export function subscribeDonationSettings(
   return onSnapshot(
     DONATION_SETTINGS_REF,
     (snapshot) => {
+      if (isOfflineGuess(snapshot, !snapshot.exists())) return onError?.(offlineError());
       if (options?.requireValid) {
         const data = snapshot.exists() ? snapshot.data() : null;
         if (!data || typeof data.currentAmount !== 'number' || typeof data.totalAmount !== 'number' ||

@@ -104,7 +104,7 @@ describe('PostPrayerTableOverlay', () => {
     render(<PostPrayerTableOverlay />)
 
     expect(screen.getByTestId('post-prayer-table-overlay')).toBeInTheDocument()
-    expect(screen.getByText('Taraweh Jamaat Completed')).toBeInTheDocument()
+    expect(screen.getByText('Taraweh Has Started')).toBeInTheDocument()
     expect(screen.getByText('Start Time')).toBeInTheDocument()
     expect(screen.getByText('Jamaat Time')).toBeInTheDocument()
     expect(screen.getByText('Taraweh')).toBeInTheDocument()

@@ -20,6 +20,7 @@ import { getApp } from 'firebase/app';
 import { deleteObject, getDownloadURL, getStorage, ref, uploadBytesResumable } from 'firebase/storage';
 import { db } from '../firebase';
 import { refreshPublicPages } from '../refreshPublicPages';
+import { isOfflineGuess, offlineError } from './offlineGuess';
 import { contentDisposition, timetableFileName } from '../timetableFile';
 import { isReplacedBy, periodOf, type TimetableKind, type TimetablePeriod } from '../timetableSchedule';
 
@@ -192,6 +193,7 @@ async function saveToStorage(file: File, label: string, id: string, onProgress?:
 export async function getTimetables(): Promise<TimetableFile[]> {
   const q = query(collection(db, COLLECTION), orderBy('uploadedAt', 'desc'));
   const snapshot = await getDocs(q);
+  if (isOfflineGuess(snapshot, snapshot.empty)) throw offlineError();
   return snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as TimetableFile));
 }
 

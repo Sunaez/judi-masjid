@@ -1,3 +1,6 @@
+import type { PrayerTimes } from '@/lib/normalizePrayerTimes'
+import { TARAWEH_MINUTES_AFTER_ISHA, timeToMinutes } from '@/lib/prayerTimeUtils'
+
 export type RotatorSlotKey =
   | 'welcome'
   | 'eid-prayer'
@@ -8,6 +11,21 @@ export type RotatorSlotKey =
   | 'weather-message'
   | 'donation'
   | 'feedback'
+
+/** True when nothing on the slide is still to come today, so the rotator skips it. Missing times don't count. */
+export function isPrayerSlotOver(
+  key: 'prayer-table' | 'taraweh',
+  prayerTimes: PrayerTimes | null,
+  currentMinutes: number
+): boolean {
+  if (!prayerTimes) return true
+  const { fajrJamaat, dhuhrJamaat, asrJamaat, maghrib, ishaJamaat } = prayerTimes
+  if (key === 'taraweh') {
+    return !ishaJamaat || timeToMinutes(ishaJamaat) + TARAWEH_MINUTES_AFTER_ISHA <= currentMinutes
+  }
+  return [fajrJamaat, dhuhrJamaat, asrJamaat, maghrib, ishaJamaat]
+    .every(time => !time || timeToMinutes(time) <= currentMinutes)
+}
 
 export function getRotatorSlotOrder(
   isRamadan: boolean,

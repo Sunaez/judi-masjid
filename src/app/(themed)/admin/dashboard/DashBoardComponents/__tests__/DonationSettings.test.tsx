@@ -51,6 +51,19 @@ describe('DonationSettings admin panel', () => {
     });
   });
 
+  it('never offers the defaults for saving when the real amounts could not be loaded', () => {
+    mockedSubscribe.mockImplementation((_onChange, fail) => {
+      fail?.(new Error('offline') as never);
+      return jest.fn();
+    });
+    const onError = jest.fn();
+    const { unmount } = render(<DonationSettings onSuccess={jest.fn()} onError={onError} />);
+    expect(onError).toHaveBeenCalled();
+    expect(screen.queryByLabelText('Current donation amount')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save Donation Settings' })).toBeDisabled();
+    unmount();
+  });
+
   it('blocks saving when the current amount is not below the target', () => {
     render(
       <DonationSettings onSuccess={jest.fn()} onError={jest.fn()} />

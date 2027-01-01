@@ -16,7 +16,6 @@ import {
 } from '@/lib/islamicDate';
 import { isEidAlAdhaGreetingActive } from '@/lib/eidPrayerNotice';
 import { isInDowntimeWindow } from '@/lib/prayerTimeUtils';
-import { isSimulatedConnectionError } from './displayFlags';
 import { DEFAULT_JUMUAH_TIMES, type JumuahTimes } from '@/lib/jumuah';
 import type { PublicTimetable } from '@/lib/server/activeTimetable';
 

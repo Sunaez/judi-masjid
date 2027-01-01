@@ -33,6 +33,7 @@ const WRAPPER_MOBILE = 32
 const LABEL_ABOVE_GAP = 4
 const LABEL_BELOW_GAP = 4
 const TICK_INTERVAL = 5_000
+const TOMORROW_RETRY_MS = 5 * 60_000
 
 type Event = {
   name: string
@@ -50,11 +51,14 @@ function toDate(timeString: string, dayOffset = 0): Date {
 /** After Isha, the countdown points at tomorrow's Fajr. Its time is fetched only then. */
 function useTomorrowFajr(enabled: boolean): NextPrayer | null {
   const [fajr, setFajr] = useState<{ date: string; time: string } | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const tomorrow = enabled ? getTomorrowDateString() : null
 
   useEffect(() => {
     if (!tomorrow || fajr?.date === tomorrow) return
     let cancelled = false
+    let retry: ReturnType<typeof setTimeout> | undefined
+    const tryAgainLater = () => { if (!cancelled) retry = setTimeout(() => setAttempt(count => count + 1), TOMORROW_RETRY_MS) }
     const cached = readTimetable(tomorrow)
     if (cached?.fajrJamaat) {
       setFajr({ date: tomorrow, time: cached.fajrJamaat })
@@ -63,11 +67,15 @@ function useTomorrowFajr(enabled: boolean): NextPrayer | null {
     getPrayerTimesByDate(tomorrow)
       .then(record => {
         const time = normalizePrayerTimes(record)?.fajrJamaat
-        if (!cancelled && time) setFajr({ date: tomorrow, time })
+        if (!time) tryAgainLater()
+        else if (!cancelled) setFajr({ date: tomorrow, time })
       })
-      .catch(error => console.warn("[PrayerTimeline] couldn't load tomorrow's Fajr:", error))
-    return () => { cancelled = true }
-  }, [tomorrow, fajr?.date])
+      .catch(error => {
+        console.warn("[PrayerTimeline] couldn't load tomorrow's Fajr:", error)
+        tryAgainLater()
+      })
+    return () => { cancelled = true; clearTimeout(retry) }
+  }, [tomorrow, fajr?.date, attempt])
 
   if (!tomorrow || fajr?.date !== tomorrow) return null
   return { name: 'Fajr', time: fajr.time, at: toDate(fajr.time, 1) }

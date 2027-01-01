@@ -1,4 +1,4 @@
-import { mosqueMinutes } from '@/lib/mosqueClock';
+import { mosqueMinutes, mosqueParts } from '@/lib/mosqueClock';
 import {
   doc,
   onSnapshot,
@@ -9,6 +9,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
+import { isOfflineGuess, offlineError } from './offlineGuess';
 
 const SLIDESHOW_STATE_REF = doc(db, 'state', 'slideshow');
 
@@ -68,9 +69,8 @@ const SLIDESHOW_SETTINGS_REF = doc(db, 'settings', 'slideshow');
 const DAILY_TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 function toClockTime(date: Date): string {
-  const hours = String(date.getHours()).padStart(2, '0');
-  const minutes = String(date.getMinutes()).padStart(2, '0');
-  return `${hours}:${minutes}`;
+  const { hour, minute } = mosqueParts(date);
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
 
 export function normalizeDailyTimeValue(value: string | null): string {
@@ -125,6 +125,7 @@ export function subscribeSlideshowSettings(
   return onSnapshot(
     SLIDESHOW_SETTINGS_REF,
     (snapshot) => {
+      if (isOfflineGuess(snapshot, !snapshot.exists())) return onError?.(offlineError());
       onChange(
         snapshot.exists()
           ? normalizeSlideshowSettings(snapshot.data())

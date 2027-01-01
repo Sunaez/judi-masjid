@@ -11,7 +11,6 @@
 - ✅ Day of week calculation
 - ✅ Batch save operations for bulk imports
 - ✅ CSV sync function
-- ✅ Legacy archive functionality
 
 **Key Functions:**
 ```typescript
@@ -19,7 +18,6 @@ getPrayerTimesByDate(dateStr)       // Get prayer times for specific date
 savePrayerTimes(dateStr, times)     // Save single date
 batchSavePrayerTimes(array)         // Bulk save multiple dates
 syncFromCSV(csvUrl)                 // Sync from Google Sheets CSV
-moveToLegacy(beforeDate)            // Archive old prayer times
 ```
 
 ### 2. New Firebase Hook

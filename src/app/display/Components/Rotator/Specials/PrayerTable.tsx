@@ -123,7 +123,7 @@ export default function PrayerTable({ displayDuration }: PrayerTableProps) {
     color: 'var(--text-color)', // <-- Added this line
   }}
 >
-  {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: MOSQUE_TIME_ZONE })}
+  {now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: MOSQUE_TIME_ZONE })}
 </div>
 
 

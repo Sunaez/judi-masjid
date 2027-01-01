@@ -19,8 +19,8 @@ import { NO_TURNS, pickMessage } from './pickMessage';
 import type { PrayerTimes } from '@/lib/normalizePrayerTimes';
 import { usePrayerTimesContext } from '@/app/display/context/PrayerTimesContext';
 import { useDebugContext } from '@/app/display/context/DebugContext';
-import { getRotatorSlotOrder, type RotatorSlotKey } from './slotConfig';
-import { addMinutesToTime } from '@/lib/prayerTimeUtils';
+import { getRotatorSlotOrder, isPrayerSlotOver, type RotatorSlotKey } from './slotConfig';
+import { addMinutesToTime, TARAWEH_MINUTES_AFTER_ISHA } from '@/lib/prayerTimeUtils';
 import { useWeather } from '@/app/hooks/useWeather';
 import EidLanternBackdrop from '@/components/EidLanternBackdrop';
 import {
@@ -212,39 +212,18 @@ export default function Rotator() {
   }, [index, valid, weatherMessages, slots]);
 
   // ─── Skip PrayerTable When All Prayers Have Passed ─────────────────────────────
-  // After Isha is finished for the day (or if there are no times today), skip these slots entirely.
+  // Once a slide has nothing left to come (or if there are no times today), skip it entirely.
   useEffect(() => {
     const slot = slots[index];
     if (!slot) return;
 
     if (slot.type === 'special' && (slot.key === 'prayer-table' || slot.key === 'taraweh')) {
-      const toMin = (t: string) => {
-        const [h, m] = t.split(':').map(Number);
-        return h * 60 + m;
-      };
-      const now = new Date();
-      const currentMin = mosqueMinutes(now);
-
-      // Check if all relevant prayers have passed (Taraweh is last during Ramadan)
-      const allTimes = [
-        prayerTimes?.fajrJamaat,
-        prayerTimes?.dhuhrJamaat,
-        prayerTimes?.asrJamaat,
-        prayerTimes?.maghrib,
-        prayerTimes?.ishaJamaat,
-      ].flatMap(time => time ? [toMin(time)] : []);
-      const noTaraweh = slot.key === 'taraweh' && !prayerTimes?.ishaJamaat;
-      if (effectiveRamadan && prayerTimes?.ishaJamaat) {
-        allTimes.push(toMin(addMinutesToTime(prayerTimes.ishaJamaat, 20)));
-      }
-      const allPassed = allTimes.every(t => currentMin > t);
-
-      if (allPassed || noTaraweh) {
+      if (isPrayerSlotOver(slot.key, prayerTimes, mosqueMinutes())) {
         // Skip to next slot
         setIndex(i => (i + 1) % slots.length);
       }
     }
-  }, [index, prayerTimes, slots, effectiveRamadan]);
+  }, [index, prayerTimes, slots]);
 
   // ─── Advance Through Slots on Interval ───────────────────────────────────────
   // Advance after DISPLAY_MS. Resetting on index changes gives manual previews
@@ -339,7 +318,7 @@ export default function Rotator() {
         : slot.key === 'taraweh'
         ? {
             displayDuration: DISPLAY_MS,
-            tarawehTime: prayerTimes?.ishaJamaat ? addMinutesToTime(prayerTimes.ishaJamaat, 20) : '--:--',
+            tarawehTime: prayerTimes?.ishaJamaat ? addMinutesToTime(prayerTimes.ishaJamaat, TARAWEH_MINUTES_AFTER_ISHA) : '--:--',
           }
         : slot.key === 'welcome'
         ? { displayDuration: DISPLAY_MS, greetingText: welcomeGreetingText }

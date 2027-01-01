@@ -13,6 +13,9 @@ const RAMADAN_DOWNTIME_DELAY_MINUTES = 3 * 60
 const DOWNTIME_END_BEFORE_ATHAN_MINUTES = 10
 const DOWNTIME_END_BEFORE_JAMAAT_MINUTES = 60
 
+/** Taraweh is taken to start this long after Isha jama'at. */
+export const TARAWEH_MINUTES_AFTER_ISHA = 20
+
 export interface JamaatRow {
   name: string
   /** null when missing from the timetable. */
@@ -102,7 +105,7 @@ export function getJamaatRows(prayerTimes: PrayerTimes, includeTaraweh: boolean)
   ]
 
   if (includeTaraweh && prayerTimes.ishaJamaat) {
-    const tarawehTime = addMinutesToTime(prayerTimes.ishaJamaat, 20)
+    const tarawehTime = addMinutesToTime(prayerTimes.ishaJamaat, TARAWEH_MINUTES_AFTER_ISHA)
     rows.push({
       name: 'Taraweh',
       startTime: tarawehTime,

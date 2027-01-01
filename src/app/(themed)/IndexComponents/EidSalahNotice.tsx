@@ -3,42 +3,17 @@
 import { useEffect, useState } from 'react'
 import Image from 'next/image'
 
-import {
-  EID_AL_ADHA_NOTICE_END_MS,
-  EID_AL_ADHA_NOTICE_START_MS,
-  isEidAlAdhaPrayerNoticeActive,
-} from '@/lib/eidPrayerNotice'
+import { isEidAlAdhaPrayerNoticeActive } from '@/lib/eidPrayerNotice'
 
 export default function EidSalahNotice() {
   const [isVisible, setIsVisible] = useState(false)
 
+  // Checked every minute: one timer can't wait longer than 24.8 days, and would fire at once.
   useEffect(() => {
-    const nowMs = Date.now()
-    const timeoutIds: number[] = []
-
-    setIsVisible(isEidAlAdhaPrayerNoticeActive(nowMs))
-
-    if (nowMs < EID_AL_ADHA_NOTICE_START_MS) {
-      timeoutIds.push(
-        window.setTimeout(
-          () => setIsVisible(true),
-          EID_AL_ADHA_NOTICE_START_MS - nowMs
-        )
-      )
-    }
-
-    if (nowMs < EID_AL_ADHA_NOTICE_END_MS) {
-      timeoutIds.push(
-        window.setTimeout(
-          () => setIsVisible(false),
-          EID_AL_ADHA_NOTICE_END_MS - nowMs
-        )
-      )
-    }
-
-    return () => {
-      timeoutIds.forEach(timeoutId => window.clearTimeout(timeoutId))
-    }
+    const update = () => setIsVisible(isEidAlAdhaPrayerNoticeActive())
+    update()
+    const timer = window.setInterval(update, 60_000)
+    return () => window.clearInterval(timer)
   }, [])
 
   if (!isVisible) return null

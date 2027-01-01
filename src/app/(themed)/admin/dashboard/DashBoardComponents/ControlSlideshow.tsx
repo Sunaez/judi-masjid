@@ -12,6 +12,8 @@ import {
   subscribeSlideshowSettings,
   type SlideshowSettings,
 } from '@/lib/firebase/slideshowSettings';
+import { mosqueMinutes } from '@/lib/mosqueClock';
+import { recoveringSubscription } from '@/lib/recoveringSubscription';
 
 interface ControlSlideshowProps {
   onSuccess: (message: string) => void;
@@ -59,7 +61,7 @@ function getScheduleStatus(settings: SlideshowSettings, now: Date) {
     };
   }
 
-  const current = now.getHours() * 60 + now.getMinutes();
+  const current = mosqueMinutes(now);
   const startsLaterToday =
     start < end ? current < start : current < start && current >= end;
 
@@ -93,7 +95,8 @@ export default function ControlSlideshow({
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
-    const unsubscribe = subscribeSlideshowSettings(
+    // Until they load, the form stays hidden: defaults shown as if saved could overwrite the real ones.
+    return recoveringSubscription<SlideshowSettings>(subscribeSlideshowSettings,
       (nextSettings) => {
         setSettings(nextSettings);
         setFormStart(normalizeDailyTimeValue(nextSettings.startTime));
@@ -103,12 +106,9 @@ export default function ControlSlideshow({
       },
       (error) => {
         console.error('[ControlSlideshow] Failed to load settings:', error);
-        onError('Failed to load slideshow settings');
-        setLoading(false);
+        onError('Failed to load slideshow settings. Trying again by itself.');
       }
     );
-
-    return () => unsubscribe();
   }, [onError]);
 
   useEffect(() => {

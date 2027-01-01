@@ -84,11 +84,22 @@ export function getPasswordResetFeedback(code: string): AdminFeedback {
         message: 'Could not contact Firebase to send the reset link.',
         help: ['Check the internet connection, then try again.'],
       };
-    default:
+    case 'auth/too-many-requests':
+      return {
+        message: 'Too many attempts, so no reset link was sent.',
+        help: ['Wait a few minutes, then try again.'],
+      };
+    // Never say whether an account exists.
+    case 'auth/user-not-found':
       return {
         message:
           'If an admin account exists for that email, a password reset link has been sent.',
         help: [],
+      };
+    default:
+      return {
+        message: 'The reset link could not be sent.',
+        help: ['Try again in a few minutes, or reset the password in Firebase Console > Authentication > Users.'],
       };
   }
 }

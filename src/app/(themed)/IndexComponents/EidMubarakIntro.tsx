@@ -50,7 +50,7 @@ export default function EidMubarakIntro({ active }: EidMubarakIntroProps) {
               transition={{ delay: 0.2, duration: 0.7 }}
               className="text-sm font-semibold uppercase tracking-[0.18em] text-[rgba(255,224,153,0.9)]"
             >
-              Al-judi Masjid
+              Al-Judi Masjid
             </motion.p>
 
             <motion.h1
@@ -77,7 +77,7 @@ export default function EidMubarakIntro({ active }: EidMubarakIntroProps) {
               transition={{ delay: 0.8, duration: 0.7 }}
               className="mt-6 text-sm uppercase tracking-[0.16em] text-[rgba(255,224,153,0.82)]"
             >
-              From everyone at Al-judi Masjid
+              From everyone at Al-Judi Masjid
             </motion.p>
           </motion.div>
         </motion.div>

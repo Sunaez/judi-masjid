@@ -54,6 +54,15 @@ export default function DonationOptions({
     }
   }, [])
 
+  // Back from Stripe can restore this page as it was left, with the button still waiting.
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setRedirecting(false)
+    }
+    window.addEventListener('pageshow', onPageShow)
+    return () => window.removeEventListener('pageshow', onPageShow)
+  }, [])
+
   const resetCheckoutMessages = () => {
     setCheckoutError(null)
     setCheckoutStatus(null)
@@ -122,7 +131,7 @@ export default function DonationOptions({
                   : 'text-2xl md:text-3xl'
               }`}
             >
-              Support Al Judi Masjid
+              Support Al-Judi Masjid
             </h2>
           </div>
           <span className="inline-flex h-12 w-12 items-center justify-center rounded-md bg-[var(--surface-soft)] text-[var(--accent-color)]" aria-hidden="true">

@@ -18,6 +18,7 @@ import { readTimetable, cacheTimetable } from '@/lib/timetableCache';
 import { getJamaatRows, timeToMinutes, type JamaatRow } from '@/lib/prayerTimeUtils';
 import { getJumuahTime, isFriday } from '@/lib/jumuah';
 import { useJumuahTimes } from '@/app/hooks/useJumuahTimes';
+import { ISLAMIC_CALENDAR_LOCALE } from '@/lib/islamicDate';
 import { mosqueParts, mosqueTimeOnDate, MOSQUE_TIME_ZONE } from '@/lib/mosqueClock';
 
 const TIMETABLE_REFRESH_MS = 5 * 60_000;
@@ -171,13 +172,13 @@ export default function DowntimeDisplay() {
   });
 
   // Format dates
-  const gregorianDate = now.toLocaleDateString(undefined, { timeZone: MOSQUE_TIME_ZONE,
+  const gregorianDate = now.toLocaleDateString('en-GB', { timeZone: MOSQUE_TIME_ZONE,
     weekday: 'long',
     day: 'numeric',
     month: 'long',
     year: 'numeric',
   });
-  const hijriDate = new Intl.DateTimeFormat('en-u-ca-islamic', { timeZone: MOSQUE_TIME_ZONE,
+  const hijriDate = new Intl.DateTimeFormat(ISLAMIC_CALENDAR_LOCALE, { timeZone: MOSQUE_TIME_ZONE,
     day: 'numeric',
     month: 'long',
     year: 'numeric',

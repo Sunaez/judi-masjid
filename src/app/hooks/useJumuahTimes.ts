@@ -4,6 +4,7 @@
 // value is kept in localStorage so the display shows the right time offline after a reload.
 import { useSyncExternalStore } from 'react';
 import { DEFAULT_JUMUAH_TIMES, normalizeJumuahTimes, type JumuahTimes } from '@/lib/jumuah';
+import { recoveringSubscription } from '@/lib/recoveringSubscription';
 
 const STORAGE_KEY = 'judi.display.jumuah.v1';
 
@@ -26,7 +27,9 @@ function startListening() {
   // Loaded on demand so components that only need the defaults don't pull in Firebase.
   import('@/lib/firebase/jumuahSettings')
     .then(({ subscribeJumuahTimes }) => {
-      subscribeJumuahTimes(
+      // Never stopped: one listener serves the page for as long as it is open.
+      recoveringSubscription<JumuahTimes>(
+        subscribeJumuahTimes,
         times => {
           current = times;
           try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(times)); } catch { /* storage full or blocked */ }

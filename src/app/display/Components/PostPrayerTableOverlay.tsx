@@ -47,8 +47,10 @@ export default function PostPrayerTableOverlay() {
     return getJamaatRows(prayerTimes, effectiveRamadan);
   }, [prayerTimes, effectiveRamadan]);
 
+  // The slide-in plays once per prayer, not on every tick of the clock.
+  const activeKey = activePostPrayer && `${activePostPrayer.name} ${activePostPrayer.time}`;
   useEffect(() => {
-    if (!activePostPrayer || !rootRef.current) return;
+    if (!activeKey || !rootRef.current) return;
 
     const ctx = gsap.context(() => {
       gsap.fromTo(
@@ -59,7 +61,7 @@ export default function PostPrayerTableOverlay() {
     }, rootRef);
 
     return () => ctx.revert();
-  }, [activePostPrayer?.name, activePostPrayer?.time]);
+  }, [activeKey]);
 
   if (isLoading || !prayerTimes || !activePostPrayer) {
     return null;
@@ -95,7 +97,10 @@ export default function PostPrayerTableOverlay() {
       >
         <div className="text-center mb-6">
           <h2 className="text-7xl font-bold" style={{ color: 'var(--accent-color)' }}>
-            {testMode ? 'Post-Prayer Table Preview' : `${activePostPrayer.name} Jamaat Completed`}
+            {testMode ? 'Post-Prayer Table Preview'
+              // Taraweh's table shows as it begins, not after it.
+              : activePostPrayer.name === 'Taraweh' ? 'Taraweh Has Started'
+              : `${activePostPrayer.name} Jamaat Completed`}
           </h2>
           <p className="text-4xl mt-3 opacity-90">
             Post-prayer timetable showing for {minutesRemaining} more minute{minutesRemaining === 1 ? '' : 's'}

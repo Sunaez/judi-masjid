@@ -7,7 +7,9 @@ import {
   saveDonationSettings,
   subscribeDonationSettings,
   validateDonationSettings,
+  type DonationSettings as SavedDonationSettings,
 } from '@/lib/firebase/donationSettings';
+import { recoveringSubscription } from '@/lib/recoveringSubscription';
 
 interface DonationSettingsProps {
   onSuccess: (message: string) => void;
@@ -41,7 +43,8 @@ export default function DonationSettings({
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = subscribeDonationSettings(
+    // Until they load, the form stays hidden: defaults shown as if saved could overwrite the real ones.
+    return recoveringSubscription<SavedDonationSettings>(subscribeDonationSettings,
       (settings) => {
         setCurrentAmount(String(settings.currentAmount));
         setTotalAmount(String(settings.totalAmount));
@@ -49,12 +52,9 @@ export default function DonationSettings({
       },
       (error) => {
         console.error('[DonationSettings] Failed to load settings:', error);
-        onError('Failed to load donation settings');
-        setLoading(false);
+        onError('Failed to load donation settings. Trying again by itself.');
       }
     );
-
-    return () => unsubscribe();
   }, [onError]);
 
   const parsedCurrentAmount = parseAmount(currentAmount);
