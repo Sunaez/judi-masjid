@@ -349,6 +349,9 @@ export function DebugProvider({ children }: { children: ReactNode }) {
 
   const hintStyle = useMemo(() => ({
     ...popupBaseStyle,
+    // At the top, where it doesn't cover the countdown.
+    top: '2rem',
+    bottom: 'auto',
     animation: 'hintFadeInOut 3s ease-in-out',
   }), [popupBaseStyle]);
 

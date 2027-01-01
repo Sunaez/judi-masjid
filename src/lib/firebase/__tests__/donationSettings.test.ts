@@ -5,6 +5,7 @@ jest.mock('../../firebase', () => ({
 
 jest.mock('firebase/firestore', () => ({
   doc: jest.fn(() => ({ path: 'settings/donation' })),
+  getDocFromServer: jest.fn(async () => ({ exists: () => true })), // on the admin list
   onSnapshot: jest.fn(),
   serverTimestamp: jest.fn(() => 'server-timestamp'),
   setDoc: jest.fn(),

@@ -11,8 +11,12 @@ import {
 import { FaStripe } from 'react-icons/fa'
 
 import {
+  DONATION_PRESETS,
+  DONATION_RANGE,
+  MAX_DONATION_AMOUNT,
   MIN_DONATION_AMOUNT,
   donationFrequencyOptions,
+  formatPounds,
   sanitizeDonationAmountInput,
   type DonationFrequency,
 } from '@/lib/donations'
@@ -44,7 +48,7 @@ export default function DonationOptions({
     return Number.isFinite(customValue) && customValue > 0 ? customValue : 0
   }, [customAmount])
 
-  const hasValidAmount = donationAmount >= MIN_DONATION_AMOUNT
+  const hasValidAmount = donationAmount >= MIN_DONATION_AMOUNT && donationAmount <= MAX_DONATION_AMOUNT
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -140,8 +144,8 @@ export default function DonationOptions({
         </div>
 
         <p className="mt-3 max-w-3xl text-sm leading-6 text-[var(--text-muted)] md:text-base">
-          Enter any amount, choose whether it is one-off or monthly, then
-          continue to Stripe for secure payment.
+          Choose an amount or enter your own, choose whether it is one-off or
+          monthly, then continue to Stripe for secure payment.
         </p>
 
         <div className="mt-7 grid gap-5 md:grid-cols-2 md:gap-x-8">
@@ -152,11 +156,22 @@ export default function DonationOptions({
             >
               Donation amount
             </label>
-            <span className={`mt-3 flex h-12 items-center overflow-hidden rounded-lg border bg-[var(--background-end)] focus-within:border-[var(--accent-color)] focus-within:ring-2 focus-within:ring-[var(--accent-color)]/20 ${
-              showAmountError ? 'border-[var(--accent-color)]' : 'border-[var(--secondary-color)]'
-            }`}>
-              <span className="flex h-full items-center border-r border-[var(--secondary-color)] px-4 text-sm font-bold text-[var(--text-muted)]">
-                GBP
+            <div role="group" aria-label="Quick amounts" className="mt-3 grid grid-cols-4 gap-2">
+              {DONATION_PRESETS.map(preset => (
+                <button
+                  key={preset}
+                  type="button"
+                  aria-pressed={donationAmount === preset}
+                  onClick={() => handleCustomAmount(String(preset))}
+                  className="donation-preset"
+                >
+                  {formatPounds(preset)}
+                </button>
+              ))}
+            </div>
+            <span className={`donation-amount mt-2 ${showAmountError ? 'donation-amount-invalid' : ''}`}>
+              <span aria-hidden="true" className="pl-4 text-lg font-bold text-[var(--text-muted)]">
+                £
               </span>
               <input
                 ref={amountInputRef}
@@ -166,16 +181,16 @@ export default function DonationOptions({
                 inputMode="decimal"
                 value={customAmount}
                 onChange={event => handleCustomAmount(event.target.value)}
-                placeholder="Enter any amount"
-                className="min-w-0 flex-1 bg-transparent px-4 text-base font-semibold text-[var(--text-color)] outline-none placeholder:text-[var(--text-muted)]"
+                placeholder="Another amount"
+                className="min-w-0 flex-1 bg-transparent pl-2 pr-4 text-base font-semibold text-[var(--text-color)] outline-none placeholder:text-[var(--text-muted)]"
               />
             </span>
             <p id={amountHelpId} className="mt-2 text-xs font-medium text-[var(--text-muted)]">
-              Minimum donation: GBP {MIN_DONATION_AMOUNT}.
+              In pounds, {DONATION_RANGE}.
             </p>
             {showAmountError && (
               <p role="alert" className="mt-2 text-sm font-semibold text-[var(--accent-color)]">
-                Enter an amount (minimum GBP {MIN_DONATION_AMOUNT}) to continue.
+                Enter an amount {DONATION_RANGE} to continue.
               </p>
             )}
           </div>
@@ -184,7 +199,7 @@ export default function DonationOptions({
             <p className="text-sm font-semibold text-[var(--text-color)]">
               Frequency
             </p>
-            <div className="mt-3 grid grid-cols-2 rounded-lg border border-[var(--secondary-color)] bg-[var(--background-end)] p-1">
+            <div className="donation-frequency mt-3 grid grid-cols-2 rounded-lg p-1">
               {donationFrequencyOptions.map(option => {
                 const isActive = frequency === option.id
 

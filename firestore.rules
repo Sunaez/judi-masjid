@@ -2,11 +2,25 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Accounts are provisioned by the owner. Every signed-in user is an admin.
-    // This covers every document, including nested and future collections.
-    match /{document=**} {
-      allow read: if true;
-      allow create, update, delete: if request.auth != null;
+    // An admin is an account named here (the same list as src/lib/adminUids.ts and storage.rules)
+    // or one with its own document in `admins`, named after its user ID. Being signed in is not
+    // enough: an account anyone made for themselves can change nothing.
+    function isAdmin() {
+      return request.auth != null
+        && (request.auth.uid in ['lNWKT65rGtVkcdoAEes12BBYCY12']
+          || exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    // The `admins` collection is changed only in Firebase Console, never from the website. An account
+    // can look up its own entry, which is how the admin pages know whether to open.
+    match /admins/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Everything else, including nested and future collections, is public to read.
+    match /{collection}/{document=**} {
+      allow read: if collection != 'admins';
+      allow create, update, delete: if collection != 'admins' && isAdmin();
     }
   }
 }

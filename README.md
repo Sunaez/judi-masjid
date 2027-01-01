@@ -12,6 +12,14 @@ npm run dev
 ```
 
 Open http://localhost:3000. Before committing, run `npm test`, `npm run lint` and `npm run build`.
+GitHub runs the same checks, plus `npm run test:rules`, on every pull request.
+
+## Prayer times
+
+Each day is a Firestore document at `prayerTimes/{yyyy}/{mm}/{dd}`, such as `prayerTimes/2027/01/05`,
+with a `date` (`05/01/2027`) and its times as `HH:mm`: `fajrStart`, `fajrJamaat`, `sunrise`,
+`dhuhrStart`, `dhuhrJamaat`, `asrStart`, `asrJamaat`, `maghrib`, `ishaStart` and `ishaJamaat`. Admins
+edit them in Admin > Prayer times, which can also compare them with the masjid's Google Sheet.
 
 ## Public appearance
 
@@ -30,23 +38,34 @@ keyboard navigation, reduced motion and reduced transparency.
 
 ## Admin Access
 
-Admin access is controlled by Firebase Authentication. Any user account you
-manually create in Firebase Console can sign in to the admin page and perform
-admin writes.
+The main admin account is named in `src/lib/adminUids.ts`, `firestore.rules` and
+`storage.rules`. Any other admin needs two things, and no change to the code:
 
-There is no `ADMIN_EMAILS` environment allowlist and no custom admin claim is
-required. Keep account creation restricted to Firebase Console, disable any
-users who should no longer have access, and do not add public sign-up to the
-app unless you also add a stricter role system.
+1. An account under Firebase Console > Authentication > Users.
+2. A document in the Firestore collection `admins` whose ID is that account's
+   **User UID** (shown in the same list). The document can hold anything, for
+   example a `name` field to remember whose it is.
 
-The checked-in `firestore.rules` file allows public reads. Every create, update
-and delete, including nested collections, requires a signed-in Firebase
-Authentication session. Donation settings use `settings/donation` and require
-no custom role or email allowlist. The weather endpoint does not write to Firestore.
+Having an account is not enough: without the document, the admin pages, the
+database, the timetable images and the page refresh all refuse. Anyone who signs
+in without it is shown their UID to pass on. The list can only be changed in
+Firebase Console, never through the website.
 
-Website deployment does **not** publish Firestore rules. If login works but
-saving donation settings reports insufficient permissions, deploy these rules
-to the same project as `NEXT_PUBLIC_FIREBASE_PROJECT_ID`:
+To remove an admin, delete their `admins` document. That works straight away in
+the database; also disable the account. To change the main admin, edit the three
+files above and publish the rules.
+
+Turn off public sign-up as well: Firebase Console > Authentication > Settings >
+User actions, and untick **Enable create (sign-up)**.
+
+`firestore.rules` and `storage.rules` allow public reads; only admins can write.
+`npm run test:rules` checks them against the local emulators.
+
+Website deployment does **not** publish the rules. After changing them, or if
+login works but saving reports insufficient permissions, add any other admins'
+documents first (so nobody is locked out), then deploy the rules to the same
+project as `NEXT_PUBLIC_FIREBASE_PROJECT_ID`. Firebase asks once for permission
+to let the storage rules read Firestore; say yes.
 
 ```bash
 npx firebase login
@@ -54,7 +73,7 @@ npm run deploy:rules -- --project YOUR_FIREBASE_PROJECT_ID
 ```
 
 Alternatively, paste `firestore.rules` into Firebase Console > Firestore Database
-> Rules and publish. Test the rules locally with `npm run test:rules` (Java 21+
+> Rules and `storage.rules` into Storage > Rules, and publish both. Test the rules locally with `npm run test:rules` (Java 21+
 required); the tests use an isolated demo project and do not touch production.
 
 ## Weather refresh
@@ -84,6 +103,10 @@ and how many of each. It is saved in `settings/slides` as an ordered list of `{ 
 display follows within seconds. A slide with nothing to show, such as Taraweh outside Ramadan, is passed
 over; when no slide has anything to show, the Welcome slide is. To add a new kind of slide, add it to
 `src/lib/displaySlides.ts` and to `renderSlide` in `src/app/display/Components/Rotator/index.tsx`.
+
+A screen turned on its side (taller than it is wide) gets its own layout by itself: a clock, the slides,
+and the day's times as a table. The feedback slide's QR code is `public/feedback-form-qr.svg`; if the
+form's address in `src/lib/site.ts` changes, make a new code for it.
 
 ## Fridays and Eid
 

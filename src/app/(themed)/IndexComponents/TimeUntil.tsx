@@ -29,7 +29,7 @@ function DigitColumn({ pool, digit }: { pool: number[]; digit: number }) {
   return (
     <div className="overflow-hidden" style={{ height: `${CELL_EM}em` }}>
       <ul
-        className="m-0 p-0 transition-transform duration-300 ease-out motion-reduce:transition-none"
+        className="m-0 p-0 text-center transition-transform duration-300 ease-out motion-reduce:transition-none"
         style={{ transform: `translateY(-${digit * CELL_EM}em)` }}
       >
         {pool.map(d => (
@@ -147,18 +147,19 @@ export default function TimeUntil({ eventName, eventTime, showLabel = true }: Ti
         <span className="sr-only">{showLabel ? '' : `Time until ${currentEventName}: `}{ht}{ho} hours, {mt}{mo} minutes, {st}{so} seconds</span>
         <div aria-hidden="true" className="inline-flex tabular-nums text-2xl md:text-3xl lg:text-4xl overflow-hidden">
           {[
-            { digit: ht, pool: H_TENS, idx: 0 },
-            { digit: ho, pool: DIGITS, idx: 1 },
-            { digit: mt, pool: M_TENS, idx: 2 },
-            { digit: mo, pool: DIGITS, idx: 3 },
-            { digit: st, pool: M_TENS, idx: 4 },
-            { digit: so, pool: DIGITS, idx: 5 },
-          ].map(({ digit, pool, idx }) => (
-            <div key={idx} className="flex items-center">
-              <DigitColumn pool={pool} digit={digit} />
-              {(idx === 1 || idx === 3) && (
-                <div className="px-1 select-none">:</div>
-              )}
+            { unit: 'hours', tens: ht, ones: ho, tensPool: H_TENS },
+            { unit: 'minutes', tens: mt, ones: mo, tensPool: M_TENS },
+            { unit: 'seconds', tens: st, ones: so, tensPool: M_TENS },
+          ].map(({ unit, tens, ones, tensPool }, idx) => (
+            <div key={unit} className="flex items-start">
+              {idx > 0 && <div className="px-1 select-none" style={{ lineHeight: `${CELL_EM}em` }}>:</div>}
+              <div className="flex flex-col items-center">
+                <div className="flex">
+                  <DigitColumn pool={tensPool} digit={tens} />
+                  <DigitColumn pool={DIGITS} digit={ones} />
+                </div>
+                {!showLabel && <span className="countdown-unit">{unit}</span>}
+              </div>
             </div>
           ))}
         </div>

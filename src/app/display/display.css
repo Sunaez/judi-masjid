@@ -82,6 +82,36 @@ html.dark .display-sky-night { opacity: 1; }
 .athan-overlay-message strong { font-weight: 700; }
 .athan-overlay-message span { font-size: 48px; }
 
+/* A screen turned on its side: a 1080 x 1920 stage (see page.tsx). */
+[data-layout='portrait'] .display-screen-normal > .islamic-backdrop { height: 960px; }
+/* The clock is where the sun and moon would be. */
+[data-layout='portrait'] :is(.display-sky-sun, .display-sky-moon, .display-sky-bubble) { display: none; }
+.portrait-header { position: relative; z-index: 1; display: flex; flex: none; align-items: center; justify-content: space-between; gap: 32px; height: 240px; padding: 0 56px; color: var(--text-color); }
+.portrait-header p { margin: 0; }
+.portrait-header-name { color: var(--accent-color); font-size: 52px; line-height: 1.3; font-weight: 700; }
+.portrait-header-date { font-size: 38px; line-height: 1.4; font-weight: 700; }
+.portrait-header-hijri { color: var(--text-muted); font-size: 32px; line-height: 1.4; }
+.portrait-header-clock { font-size: 148px; line-height: 1; font-weight: 700; letter-spacing: -.03em; }
+[data-layout='portrait'] .display-rotator-section { border-top: 0; box-shadow: none; }
+.portrait-times { display: flex; flex-direction: column; height: 100%; color: var(--text-color); }
+.portrait-times table { flex: 1; width: 100%; table-layout: fixed; border-collapse: collapse; }
+.portrait-times th:first-child { width: 42%; padding-left: 56px; text-align: left; }
+.portrait-times thead th { height: 64px; color: var(--text-muted); font-size: 30px; font-weight: 400; }
+.portrait-times tbody :is(th, td) { border-top: 1px solid var(--border-color); }
+.portrait-times tbody th { font-size: 48px; font-weight: 700; }
+.portrait-times td { font-size: 56px; line-height: 1; text-align: center; }
+.portrait-times td:last-child:not([colspan]) { font-weight: 700; }
+.portrait-times [data-sunrise] :is(th, td) { color: var(--text-muted); font-size: 38px; font-weight: 400; }
+.portrait-times [data-next] :is(th, td) { background: var(--accent-color); color: var(--background-end); }
+.portrait-times .display-time-until { flex: none; height: 168px; padding: 0; border-top: 1px solid var(--border-color); }
+[data-layout='portrait'] .display-time-until > div { flex-direction: column; justify-content: center; gap: 8px; height: 168px; }
+[data-layout='portrait'] .display-time-until > div > * { margin-inline: 0; }
+[data-layout='portrait'] .display-time-until-label { font-size: 44px; line-height: 1.3; }
+[data-layout='portrait'] .athan-overlay { height: 168px; }
+[data-layout='portrait'] .athan-overlay-message { flex-direction: column; align-items: center; gap: 4px; font-size: 52px; }
+[data-layout='portrait'] .athan-overlay-message span { font-size: 42px; }
+[data-layout='portrait'] .downtime-columns { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 72px; }
+
 /* Prayer overlay uses the same fixed stage as the rest of the kiosk. */
 .prayer-overlay-root {
   position: absolute;

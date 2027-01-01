@@ -1,5 +1,6 @@
 /** @jest-environment node */
 const verifyIdToken = jest.fn()
+const getAdmin = jest.fn()
 const revalidatePath = jest.fn()
 const revalidateTag = jest.fn()
 
@@ -14,9 +15,11 @@ jest.mock('@/lib/firebaseAdmin', () => {
       if (process.env.TEST_ADMIN_MISSING) throw new FirebaseAdminConfigError('FIREBASE_ADMIN_MISSING', 'Firebase Admin SDK is not configured.')
       return { verifyIdToken }
     },
+    getFirebaseAdminFirestore: () => ({ doc: (path: string) => ({ get: () => getAdmin(path) }) }),
   }
 })
 
+import { ADMIN_UIDS } from '@/lib/adminUids'
 import { POST } from '../route'
 
 const request = (authorization?: string) =>
@@ -25,6 +28,7 @@ const request = (authorization?: string) =>
 describe('POST /api/revalidate', () => {
   beforeEach(() => {
     verifyIdToken.mockReset()
+    getAdmin.mockReset()
     revalidatePath.mockReset()
     revalidateTag.mockReset()
     delete process.env.TEST_ADMIN_MISSING
@@ -43,8 +47,33 @@ describe('POST /api/revalidate', () => {
     expect(revalidatePath).not.toHaveBeenCalled()
   })
 
-  it('regenerates every public page for a signed-in admin', async () => {
+  it('refuses a signed-in account that is not an admin', async () => {
+    verifyIdToken.mockResolvedValue({ uid: 'stranger-1' })
+    getAdmin.mockResolvedValue({ exists: false })
+    const response = await POST(request('Bearer good-token'))
+    expect(response.status).toBe(403)
+    expect(getAdmin).toHaveBeenCalledWith('admins/stranger-1')
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
+  it('allows an admin named in the code without reading the list', async () => {
+    verifyIdToken.mockResolvedValue({ uid: ADMIN_UIDS[0] })
+    expect((await POST(request('Bearer good-token'))).status).toBe(200)
+    expect(getAdmin).not.toHaveBeenCalled()
+  })
+
+  it('refuses when the admin list cannot be read', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {})
     verifyIdToken.mockResolvedValue({ uid: 'admin-1' })
+    getAdmin.mockRejectedValue(new Error('unavailable'))
+    const response = await POST(request('Bearer good-token'))
+    expect(response.status).toBe(503)
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
+  it('regenerates every public page for an admin', async () => {
+    verifyIdToken.mockResolvedValue({ uid: 'admin-1' })
+    getAdmin.mockResolvedValue({ exists: true })
     const response = await POST(request('Bearer good-token'))
     expect(response.status).toBe(200)
     expect(verifyIdToken).toHaveBeenCalledWith('good-token')

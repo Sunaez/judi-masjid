@@ -202,7 +202,7 @@ export default function DowntimeDisplay() {
       />
 
       {/* Two-column layout */}
-      <div className="relative z-10 grid grid-cols-2 gap-16 w-full max-w-[1800px] h-full items-center">
+      <div className="downtime-columns relative z-10 grid grid-cols-2 gap-16 w-full max-w-[1800px] h-full items-center">
         {/* Left Column: Date, Time, Weather */}
         <div ref={leftColRef} className="flex flex-col justify-center space-y-8">
           {/* Main time display - extra large */}

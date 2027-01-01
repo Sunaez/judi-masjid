@@ -154,7 +154,7 @@ export default function Welcome({ displayDuration, greetingText }: WelcomeProps)
       )}
 
       <div className="line jummah-row col-span-2 text-6xl font-semibold">
-        Masjid Jummah time is at{' '}
+        Jumu&apos;ah is at{' '}
         <strong style={{ color: 'var(--accent-color)' }}>{jumuahTime}</strong>
       </div>
 

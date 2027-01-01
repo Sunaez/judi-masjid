@@ -214,13 +214,16 @@ describe('PrayerTimeTable', () => {
     expect(jumuah).toHaveTextContent('12:45')
   })
 
-  it("marks Jumu'ah as today on a Friday", () => {
+  it("shows Jumu'ah in place of Dhuhr on a Friday", () => {
     mockTimesDate = '20/02/2026'
     render(<PrayerTimeTable />)
     const jumuah = screen.getByRole('row', { name: /Jumu'ah/ })
     expect(jumuah).toHaveTextContent('Today')
     expect(jumuah).toHaveTextContent('12:15')
     expect(jumuah).toHaveClass('prayer-row-friday')
+    expect(screen.getAllByRole('rowheader').map(cell => cell.textContent)).toEqual([
+      'Fajr', 'Sunrise', expect.stringContaining("Jumu'ah"), 'Asr', 'Maghrib', 'Isha',
+    ])
   })
 
   it('highlights the next jama\'at after mount', () => {

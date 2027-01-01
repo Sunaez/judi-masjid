@@ -57,37 +57,21 @@ export default function Feedback({ displayDuration }: FeedbackProps) {
   return (
     <div
       ref={containerRef}
-      className="w-full h-full grid grid-cols-1 md:grid-cols-2 items-center p-12 gap-8"
+      className="grid h-full w-full grid-cols-[1fr_auto] items-center gap-20 px-12"
+      style={{ color: 'var(--text-color)' }}
     >
-      {/* Left column: heading + instruction */}
-      <div className="flex flex-col justify-center items-center md:items-start space-y-4">
-        <h2 className="text-8xl font-bold" style={{ color: 'var(--text-color)' }}>
-          We Value Your Feedback
-        </h2>
-        <p
-          ref={linkRef}
-          className="text-3xl text-center md:text-left"
-          style={{ color: 'var(--text-color)' }}
-        >
-          Please visit www.aljudi-masjid.co.uk to share any ideas you have.
+      <div className="space-y-8">
+        <h2 className="text-8xl font-bold leading-tight">We value your feedback</h2>
+        <p ref={linkRef} className="text-5xl leading-snug">
+          Scan the code with your phone, or visit{' '}
+          <strong className="whitespace-nowrap" style={{ color: 'var(--accent-color)' }}>aljudi-masjid.co.uk</strong>, to share your ideas.
         </p>
       </div>
 
-      {/* Right column: a simple icon or illustration (optional) */}
-      <div className="flex items-center justify-center">
-        {/* You can drop in a static “feedback” icon or illustration here */}
-        <svg
-          width="192"
-          height="192"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="var(--accent-color)"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z" />
-        </svg>
+      {/* The feedback form as a QR code (see FEEDBACK_FORM_URL). White in dark mode too: phones need it. */}
+      <div className="rounded-3xl border-2 border-[var(--border-color)] bg-white p-4">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/feedback-form-qr.svg" alt="QR code for the feedback form" width={420} height={420} />
       </div>
     </div>
   );

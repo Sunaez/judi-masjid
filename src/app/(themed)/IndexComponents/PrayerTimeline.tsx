@@ -149,6 +149,10 @@ export default function PrayerTimeline() {
   const todaysNext = useMemo(() => (now ? getNextPrayer(times, now, jumuahTimes) : null), [times, now, jumuahTimes])
   const tomorrowsFajr = useTomorrowFajr(Boolean(now && times && !todaysNext))
   const nextEvent = todaysNext ?? tomorrowsFajr
+  const following = useMemo(
+    () => (todaysNext && getNextPrayer(times, todaysNext.at, jumuahTimes)) || null,
+    [times, todaysNext, jumuahTimes]
+  )
 
   if (isDayMissing || (times && !range)) {
     return (
@@ -280,6 +284,7 @@ export default function PrayerTimeline() {
               {nextEvent === tomorrowsFajr ? ' tomorrow' : ''} at {nextEvent.time}
             </p>
             <TimeUntil eventName={nextEvent.name} eventTime={nextEvent.at} showLabel={false} />
+            {following && <p className="prayer-next-after">Then {following.name} at {following.time}</p>}
           </>
         ) : (
           <>

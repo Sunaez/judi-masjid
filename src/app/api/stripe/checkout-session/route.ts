@@ -2,9 +2,13 @@ import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
 
 import {
+  CHECKOUT_SESSION_ID,
+  DONATION_RANGE,
   isDonationFrequency,
   toDonationAmountInPence,
+  type DonationPaymentState,
 } from '@/lib/donations'
+import { createRateLimit, visitorAddress } from '@/lib/server/rateLimit'
 
 export const runtime = 'nodejs'
 
@@ -23,6 +27,22 @@ const supportedDonationPaymentMethodTypes = new Set<DonationPaymentMethodType>([
 const stripeSecretKey = process.env.STRIPE_SECRET_KEY
 const stripe = stripeSecretKey ? new Stripe(stripeSecretKey) : null
 
+// Generous, because everyone on the masjid's Wi-Fi shares one address during an appeal.
+const rateLimit = createRateLimit({ limit: 40, windowMs: 60_000 })
+
+const UNAVAILABLE_MESSAGE =
+  'Online donations are not available right now. Please try again later or contact the masjid.'
+
+function refuseIfTooMany(request: NextRequest) {
+  const retryAfter = rateLimit.check(visitorAddress(request.headers))
+  if (retryAfter === null) return null
+
+  return NextResponse.json(
+    { error: 'Too many attempts. Please wait a minute, then try again.' },
+    { status: 429, headers: { 'Retry-After': String(retryAfter) } }
+  )
+}
+
 function getBaseUrl(request: NextRequest) {
   const configuredUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim()
 
@@ -30,21 +50,14 @@ function getBaseUrl(request: NextRequest) {
     return configuredUrl.replace(/\/$/, '')
   }
 
+  // Only this site's own address: Stripe sends the donor back to it.
   const origin = request.headers.get('origin')
 
-  if (origin) {
+  if (origin && URL.canParse(origin) && new URL(origin).host === request.headers.get('host')) {
     return origin
   }
 
   return new URL(request.url).origin
-}
-
-function getCheckoutErrorMessage(error: unknown) {
-  if (error instanceof Stripe.errors.StripeError) {
-    return error.message
-  }
-
-  return 'Unable to start Stripe Checkout. Please try again.'
 }
 
 function isDonationPaymentMethodType(type: string): type is DonationPaymentMethodType {
@@ -68,15 +81,47 @@ function getConfiguredPaymentMethodTypes() {
     : null
 }
 
-export async function POST(request: NextRequest) {
+/**
+ * Whether the payment behind a Checkout session went through, for the thank-you message. Says
+ * nothing else about it: no name, email or amount.
+ */
+export async function GET(request: NextRequest) {
+  const refusal = refuseIfTooMany(request)
+  if (refusal) return refusal
+
+  const sessionId = request.nextUrl.searchParams.get('session_id') ?? ''
+  if (!CHECKOUT_SESSION_ID.test(sessionId)) {
+    return NextResponse.json({ error: 'Unknown donation.' }, { status: 404 })
+  }
   if (!stripe) {
-    return NextResponse.json(
-      {
-        error:
-          'Stripe is not configured yet. Add STRIPE_SECRET_KEY to the environment.',
-      },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: UNAVAILABLE_MESSAGE }, { status: 503 })
+  }
+
+  try {
+    const session = await stripe.checkout.sessions.retrieve(sessionId)
+    const state: DonationPaymentState =
+      session.status !== 'complete' ? 'unpaid'
+      // Some ways to pay, such as a bank debit, take days to arrive.
+      : session.payment_status === 'unpaid' ? 'processing'
+      : 'paid'
+    return NextResponse.json({ state }, { headers: { 'Cache-Control': 'no-store' } })
+  } catch (error) {
+    if (error instanceof Stripe.errors.StripeError && error.code === 'resource_missing') {
+      return NextResponse.json({ error: 'Unknown donation.' }, { status: 404 })
+    }
+    console.error('[stripe] Failed to check a donation:', error)
+    return NextResponse.json({ error: UNAVAILABLE_MESSAGE }, { status: 503 })
+  }
+}
+
+export async function POST(request: NextRequest) {
+  const refusal = refuseIfTooMany(request)
+  if (refusal) return refusal
+
+  if (!stripe) {
+    // What is wrong is for the logs; a donor can do nothing with it.
+    console.error('[stripe] Donations are off: STRIPE_SECRET_KEY is not set.')
+    return NextResponse.json({ error: UNAVAILABLE_MESSAGE }, { status: 503 })
   }
 
   let payload: unknown
@@ -101,7 +146,7 @@ export async function POST(request: NextRequest) {
 
   if (!amountInPence) {
     return NextResponse.json(
-      { error: 'Choose a donation amount between GBP 1 and GBP 100,000.' },
+      { error: `Choose a donation amount ${DONATION_RANGE}.` },
       { status: 400 }
     )
   }
@@ -174,19 +219,14 @@ export async function POST(request: NextRequest) {
     const session = await stripe.checkout.sessions.create(sessionParams)
 
     if (!session.url) {
-      return NextResponse.json(
-        { error: 'Stripe did not return a Checkout URL.' },
-        { status: 500 }
-      )
+      console.error('[stripe] Checkout session has no URL:', session.id)
+      return NextResponse.json({ error: UNAVAILABLE_MESSAGE }, { status: 502 })
     }
 
     return NextResponse.json({ sessionId: session.id, url: session.url })
   } catch (error) {
     console.error('[stripe] Failed to create donation checkout session:', error)
 
-    return NextResponse.json(
-      { error: getCheckoutErrorMessage(error) },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: UNAVAILABLE_MESSAGE }, { status: 502 })
   }
 }

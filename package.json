@@ -10,7 +10,7 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-judi-masjid \"node --test tests/firestore.rules.mjs\"",
+    "test:rules": "firebase emulators:exec --only firestore,storage --project demo-judi-masjid \"node --test --test-concurrency=1 tests/firestore.rules.mjs tests/storage.rules.mjs\"",
     "deploy:rules": "firebase deploy --only firestore:rules,storage",
     "migrate:timetables": "node scripts/migrate-timetables-to-storage.mjs"
   },

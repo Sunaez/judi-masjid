@@ -1,6 +1,6 @@
 // src/app/(themed)/layout.tsx
-// Theme for the public site, admin and test pages. Prayer times are provided by the
-// layouts that need them: (site)/layout.tsx and test-prayer-transition/layout.tsx.
+// Theme for the public site and the admin. Prayer times are provided by the layout that needs
+// them: (site)/layout.tsx.
 import './themed.css'
 import { ThemeProvider } from './ThemeProvider'
 

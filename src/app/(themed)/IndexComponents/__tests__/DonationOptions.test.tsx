@@ -25,6 +25,31 @@ describe('DonationOptions donate button', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('fills in a quick amount, and sends it', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockReturnValue(new Promise(() => {}))
+    render(<DonationOptions />)
+    await user.click(screen.getByRole('button', { name: '£50' }))
+
+    expect(screen.getByRole('button', { name: '£50' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: '£20' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByLabelText(/donation amount/i)).toHaveValue('50')
+
+    await user.click(screen.getByRole('button', { name: /donate securely with stripe/i }))
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ amount: 50, frequency: 'once' })
+  })
+
+  it('says the most that can be given, and stops a larger amount before Stripe', async () => {
+    const user = userEvent.setup()
+    render(<DonationOptions />)
+    expect(screen.getByLabelText(/donation amount/i)).toHaveAccessibleDescription(/£1 to £100,000/)
+
+    await user.type(screen.getByLabelText(/donation amount/i), '100001')
+    await user.click(screen.getByRole('button', { name: /donate securely with stripe/i }))
+    expect(screen.getByRole('alert')).toHaveTextContent(/£1 to £100,000/)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('can be pressed again after coming back from Stripe to the page as it was left', async () => {
     const user = userEvent.setup()
     fetchMock.mockReturnValue(new Promise(() => {}))

@@ -6,7 +6,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { gsap } from 'gsap';
 
 interface DateTimeWeatherProps {
-  temperature: number | null;
+  temperature: number;
   condition: string;
   iconCode: string;           // e.g. "10d"
   displayDuration: number;
@@ -100,7 +100,7 @@ export default function DateTimeWeather({
   return (
     <div
       ref={rootRef}
-      className="w-full h-full grid grid-cols-1 md:grid-cols-2 gap-16 p-10"
+      className="w-full h-full grid grid-cols-2 gap-16 p-10"
       style={{ color: 'var(--text-color)' }}
     >
       {/* Left: Date & Time */}
@@ -123,7 +123,7 @@ export default function DateTimeWeather({
           />}
         </div>
         <div className="dtw-text flex items-baseline space-x-6">
-          <span className="text-9xl font-extrabold">{temperature === null ? '—' : `${temperature}°C`}</span>
+          <span className="text-9xl font-extrabold">{temperature}°C</span>
           <span className="text-5xl uppercase opacity-90">{condition}</span>
         </div>
       </div>

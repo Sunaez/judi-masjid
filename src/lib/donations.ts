@@ -1,5 +1,15 @@
 export const MIN_DONATION_AMOUNT = 1
 export const MAX_DONATION_AMOUNT = 100_000
+/** Quick choices on the donation form, in pounds. */
+export const DONATION_PRESETS = [10, 20, 50, 100] as const
+
+export const formatPounds = (amount: number) => `£${amount.toLocaleString('en-GB')}`
+export const DONATION_RANGE = `from ${formatPounds(MIN_DONATION_AMOUNT)} to ${formatPounds(MAX_DONATION_AMOUNT)}`
+
+export const CHECKOUT_SESSION_ID = /^cs_(?:test|live)_[A-Za-z0-9]{1,200}$/
+
+/** What Stripe says about a payment once the donor comes back. */
+export type DonationPaymentState = 'paid' | 'processing' | 'unpaid'
 
 export const donationFrequencyOptions = [
   { id: 'once', label: 'One-off' },

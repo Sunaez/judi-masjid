@@ -8,7 +8,7 @@ export const SLIDE_KINDS = {
   'prayer-table': { name: 'Coming prayers', note: 'Until the last prayer of the day' },
   taraweh: { name: 'Taraweh time', note: 'Only in Ramadan, until Taraweh starts' },
   message: { name: 'Messages', note: 'The next message each time' },
-  'date-time-weather': { name: 'Date, time and weather', note: '' },
+  'date-time-weather': { name: 'Date, time and weather', note: 'Only when the weather is known' },
   'weather-message': { name: 'Weather message', note: 'Only when a message fits the weather' },
   donation: { name: 'Donation goal', note: '' },
   feedback: { name: 'Feedback', note: 'Asks for ideas on the website' },

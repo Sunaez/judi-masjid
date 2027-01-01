@@ -76,7 +76,7 @@ const TimeUntil = memo(function TimeUntil({ eventName, eventTime }: TimeUntilPro
     >
       <div className="flex items-center justify-center space-x-6">
         {/* Label */}
-        <div className="text-4xl md:text-5xl lg:text-6xl font-semibold">
+        <div className="display-time-until-label text-6xl font-semibold">
           Time until{' '}
           <span className="text-[var(--accent-color)]">
             {eventName}
@@ -85,7 +85,7 @@ const TimeUntil = memo(function TimeUntil({ eventName, eventTime }: TimeUntilPro
 
         {/* Clock */}
         <span className="sr-only">{ht}{ho} hours, {mt}{mo} minutes, {st}{so} seconds</span>
-        <div aria-hidden="true" className="inline-flex font-mono text-4xl md:text-6xl lg:text-7xl overflow-hidden">
+        <div aria-hidden="true" className="inline-flex font-mono text-7xl overflow-hidden">
           {refs.map((ref, idx) => {
             const pool = poolMap[idx]
 

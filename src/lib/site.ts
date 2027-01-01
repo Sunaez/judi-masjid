@@ -18,6 +18,9 @@ export const SITE_ADDRESS = {
 
 export const SITE_EMAIL = 'judi@muslim.com'
 
+/** Feedback form. public/feedback-form-qr.svg is this address as a QR code: change both together. */
+export const FEEDBACK_FORM_URL = 'https://forms.gle/o2PUq1vq3QDomWKk9'
+
 export const SITE_MAP_URL = 'https://maps.google.com/?q=298+Dudley+Rd+Birmingham+B18+4HL'
 
 /**
