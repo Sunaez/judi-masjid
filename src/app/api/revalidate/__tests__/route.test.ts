@@ -19,6 +19,7 @@ jest.mock('@/lib/firebaseAdmin', () => {
   }
 })
 
+import { ADMIN_UIDS } from '@/lib/adminUids'
 import { POST } from '../route'
 
 const request = (authorization?: string) =>
@@ -53,6 +54,12 @@ describe('POST /api/revalidate', () => {
     expect(response.status).toBe(403)
     expect(getAdmin).toHaveBeenCalledWith('admins/stranger-1')
     expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
+  it('allows an admin named in the code without reading the list', async () => {
+    verifyIdToken.mockResolvedValue({ uid: ADMIN_UIDS[0] })
+    expect((await POST(request('Bearer good-token'))).status).toBe(200)
+    expect(getAdmin).not.toHaveBeenCalled()
   })
 
   it('refuses when the admin list cannot be read', async () => {

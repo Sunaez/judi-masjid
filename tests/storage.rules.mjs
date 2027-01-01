@@ -32,6 +32,12 @@ test('only a listed admin can upload or delete a timetable; anyone can see it', 
   await assertSucceeds(deleteObject(fileAs('listed-admin', path)));
 });
 
+test('the admin named in the rules can upload and delete without a document in `admins`', async () => {
+  const file = fileAs('lNWKT65rGtVkcdoAEes12BBYCY12', 'timetables/february.jpg');
+  await assertSucceeds(uploadBytes(file, image, jpeg));
+  await assertSucceeds(deleteObject(file));
+});
+
 test('even an admin can only upload PNG or JPEG images up to 5 MB, in the timetables folder', async () => {
   await assertFails(uploadBytes(fileAs('listed-admin', 'timetables/page.html'), image, { contentType: 'text/html' }));
   await assertFails(uploadBytes(fileAs('listed-admin', 'timetables/drawing.svg'), image, { contentType: 'image/svg+xml' }));

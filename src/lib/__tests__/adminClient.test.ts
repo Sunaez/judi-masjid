@@ -1,4 +1,6 @@
 import type { User } from 'firebase/auth';
+import { readFileSync } from 'fs';
+import { ADMIN_UIDS } from '../adminUids';
 
 const getDocFromServer = jest.fn();
 jest.mock('firebase/firestore', () => ({
@@ -26,6 +28,11 @@ describe('ensureAdminAccess', () => {
     expect(getDocFromServer).toHaveBeenCalledWith('admins/admin-1');
   });
 
+  it('allows an account named in the code without asking', async () => {
+    await ensureAdminAccess(user(ADMIN_UIDS[0]));
+    expect(getDocFromServer).not.toHaveBeenCalled();
+  });
+
   it('refuses a signed-in account that is not on the list, and says what to add', async () => {
     getDocFromServer.mockResolvedValue({ exists: () => false });
     const refusal = ensureAdminAccess(user('stranger-1'));
@@ -49,4 +56,9 @@ describe('ensureAdminAccess', () => {
     await expect(ensureAdminAccess(null)).rejects.toMatchObject({ code: 'ADMIN_AUTH_REQUIRED' });
     expect(getDocFromServer).not.toHaveBeenCalled();
   });
+});
+
+it.each(['firestore.rules', 'storage.rules'])('%s names the same admins as the code', file => {
+  const list = /request\.auth\.uid in \[(.*?)\]/.exec(readFileSync(file, 'utf8'))?.[1] ?? '';
+  expect([...list.matchAll(/'([^']+)'/g)].map(match => match[1])).toEqual(ADMIN_UIDS);
 });

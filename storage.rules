@@ -1,12 +1,13 @@
 rules_version = '2';
 
 // Timetable images are public to read (they are linked from the website). Only admins may upload
-// or delete them, and only images up to 5 MB. Admins are listed in Firestore (see firestore.rules).
+// or delete them, and only images up to 5 MB. Admins are the same as in firestore.rules.
 service firebase.storage {
   match /b/{bucket}/o {
     function isAdmin() {
       return request.auth != null
-        && firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid));
+        && (request.auth.uid in ['lNWKT65rGtVkcdoAEes12BBYCY12']
+          || firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid)));
     }
 
     match /timetables/{file} {

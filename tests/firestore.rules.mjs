@@ -36,6 +36,19 @@ for (const path of [
   });
 }
 
+// Named in the rules themselves (see src/lib/adminUids.ts), so it has no document in `admins`.
+const BUILT_IN_ADMIN = 'lNWKT65rGtVkcdoAEes12BBYCY12';
+
+test('the admin named in the rules can write without a document, but not change the admin list', async () => {
+  const db = environment.authenticatedContext(BUILT_IN_ADMIN).firestore();
+  await assertSucceeds(setDoc(doc(db, 'settings/donation'), { currentAmount: 100, totalAmount: 200 }));
+  await assertSucceeds(deleteDoc(doc(db, 'settings/donation')));
+  await assertFails(setDoc(doc(db, `admins/${BUILT_IN_ADMIN}`), { name: 'Me' }));
+  // UIDs are compared exactly, capitals included.
+  const similar = environment.authenticatedContext(BUILT_IN_ADMIN.toLowerCase()).firestore();
+  await assertFails(setDoc(doc(similar, 'settings/donation'), { currentAmount: 1 }));
+});
+
 test('signed-out batches cannot bypass document permissions', async () => {
   const db = environment.unauthenticatedContext().firestore();
   const batch = writeBatch(db);

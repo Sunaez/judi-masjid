@@ -38,7 +38,8 @@ keyboard navigation, reduced motion and reduced transparency.
 
 ## Admin Access
 
-An admin needs two things:
+The main admin account is named in `src/lib/adminUids.ts`, `firestore.rules` and
+`storage.rules`. Any other admin needs two things, and no change to the code:
 
 1. An account under Firebase Console > Authentication > Users.
 2. A document in the Firestore collection `admins` whose ID is that account's
@@ -51,7 +52,8 @@ in without it is shown their UID to pass on. The list can only be changed in
 Firebase Console, never through the website.
 
 To remove an admin, delete their `admins` document. That works straight away in
-the database; also disable the account.
+the database; also disable the account. To change the main admin, edit the three
+files above and publish the rules.
 
 Turn off public sign-up as well: Firebase Console > Authentication > Settings >
 User actions, and untick **Enable create (sign-up)**.
@@ -60,7 +62,7 @@ User actions, and untick **Enable create (sign-up)**.
 `npm run test:rules` checks them against the local emulators.
 
 Website deployment does **not** publish the rules. After changing them, or if
-login works but saving reports insufficient permissions, add the `admins`
+login works but saving reports insufficient permissions, add any other admins'
 documents first (so nobody is locked out), then deploy the rules to the same
 project as `NEXT_PUBLIC_FIREBASE_PROJECT_ID`. Firebase asks once for permission
 to let the storage rules read Firestore; say yes.

@@ -2,14 +2,16 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // An admin is an account with its own document in `admins`, named after its user ID. Being
-    // signed in is not enough: an account anyone made for themselves can change nothing.
+    // An admin is an account named here (the same list as src/lib/adminUids.ts and storage.rules)
+    // or one with its own document in `admins`, named after its user ID. Being signed in is not
+    // enough: an account anyone made for themselves can change nothing.
     function isAdmin() {
       return request.auth != null
-        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+        && (request.auth.uid in ['lNWKT65rGtVkcdoAEes12BBYCY12']
+          || exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
     }
 
-    // The list of admins is changed only in Firebase Console, never from the website. An account
+    // The `admins` collection is changed only in Firebase Console, never from the website. An account
     // can look up its own entry, which is how the admin pages know whether to open.
     match /admins/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;

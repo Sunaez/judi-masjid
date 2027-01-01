@@ -1,10 +1,11 @@
 // Regenerates the pre-rendered public pages straight after an admin changes prayer times
 // or the Jumu'ah times,
 // instead of waiting up to 10 minutes. Only admins may call it: a valid Firebase ID token for an
-// account listed in `admins` (see firestore.rules).
+// account in ADMIN_UIDS or listed in `admins` (see firestore.rules).
 import { revalidatePath, revalidateTag } from 'next/cache'
 import { NextResponse } from 'next/server'
 
+import { ADMIN_UIDS } from '@/lib/adminUids'
 import { FirebaseAdminConfigError, getFirebaseAdminAuth, getFirebaseAdminFirestore } from '@/lib/firebaseAdmin'
 import { SITE_SETTINGS_CACHE_TAG } from '@/lib/server/siteSettings'
 import { PRAYER_TIMES_CACHE_TAG } from '@/lib/server/prayerTimes'
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    if (!(await getFirebaseAdminFirestore().doc(`admins/${uid}`).get()).exists) {
+    if (!ADMIN_UIDS.includes(uid) && !(await getFirebaseAdminFirestore().doc(`admins/${uid}`).get()).exists) {
       return NextResponse.json({ error: 'Only an admin can refresh the public pages.' }, { status: 403 })
     }
   } catch (error) {

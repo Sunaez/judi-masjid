@@ -1,4 +1,5 @@
 import type { User } from 'firebase/auth';
+import { ADMIN_UIDS } from './adminUids';
 
 export class AdminAccessError extends Error {
   constructor(
@@ -16,8 +17,8 @@ export class AdminAccessError extends Error {
 let confirmedUid: string | null = null;
 
 /**
- * Resolves only for an account listed in `admins` (see firestore.rules, which is what actually
- * protects the data). Throws ADMIN_NOT_LISTED when the account isn't on the list, and
+ * Resolves only for an admin: an account in ADMIN_UIDS or listed in `admins` (see firestore.rules,
+ * which is what actually protects the data). Throws ADMIN_NOT_LISTED when the account isn't on the list, and
  * ADMIN_CHECK_FAILED when the list couldn't be read, which says nothing about the account.
  */
 export async function ensureAdminAccess(
@@ -30,7 +31,7 @@ export async function ensureAdminAccess(
       ['Sign in with the email and password of your admin account.']
     );
   }
-  if (user.uid === confirmedUid) return;
+  if (user.uid === confirmedUid || ADMIN_UIDS.includes(user.uid)) return;
 
   let isListed: boolean;
   try {
