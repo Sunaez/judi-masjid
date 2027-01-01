@@ -143,7 +143,7 @@ export default function Welcome({ displayDuration, greetingText }: WelcomeProps)
           </span>
         ))}
         <span className="word inline-block">
-          <strong style={{ color: 'var(--accent-color)' }}>Al-judi Masjid</strong>
+          <strong style={{ color: 'var(--accent-color)' }}>Al-Judi Masjid</strong>
         </span>
       </div>
 

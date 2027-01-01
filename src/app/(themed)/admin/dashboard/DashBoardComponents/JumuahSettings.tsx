@@ -2,7 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Clock, Save, Snowflake, Sun } from 'lucide-react';
-import { DEFAULT_JUMUAH_TIMES, getJumuahTime, validateJumuahTimes } from '@/lib/jumuah';
+import { DEFAULT_JUMUAH_TIMES, getJumuahTime, validateJumuahTimes, type JumuahTimes } from '@/lib/jumuah';
+import { recoveringSubscription } from '@/lib/recoveringSubscription';
 import { saveJumuahTimes, subscribeJumuahTimes } from '@/lib/firebase/jumuahSettings';
 
 interface JumuahSettingsProps {
@@ -20,7 +21,8 @@ export default function JumuahSettings({ onSuccess, onError }: JumuahSettingsPro
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = subscribeJumuahTimes(
+    // Until they load, the form stays hidden: defaults shown as if saved could overwrite the real ones.
+    return recoveringSubscription<JumuahTimes>(subscribeJumuahTimes,
       (times) => {
         setWinter(times.winter);
         setSummer(times.summer);
@@ -28,11 +30,9 @@ export default function JumuahSettings({ onSuccess, onError }: JumuahSettingsPro
       },
       (error) => {
         console.error('[JumuahSettings] Failed to load settings:', error);
-        onError("Failed to load Jumu'ah times");
-        setLoading(false);
+        onError("Failed to load Jumu'ah times. Trying again by itself.");
       }
     );
-    return () => unsubscribe();
   }, [onError]);
 
   const validationError = useMemo(() => validateJumuahTimes({ winter, summer }), [winter, summer]);

@@ -7,7 +7,9 @@ import {
   saveDonationSettings,
   subscribeDonationSettings,
   validateDonationSettings,
+  type DonationSettings as SavedDonationSettings,
 } from '@/lib/firebase/donationSettings';
+import { recoveringSubscription } from '@/lib/recoveringSubscription';
 
 interface DonationSettingsProps {
   onSuccess: (message: string) => void;
@@ -41,7 +43,8 @@ export default function DonationSettings({
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = subscribeDonationSettings(
+    // Until they load, the form stays hidden: defaults shown as if saved could overwrite the real ones.
+    return recoveringSubscription<SavedDonationSettings>(subscribeDonationSettings,
       (settings) => {
         setCurrentAmount(String(settings.currentAmount));
         setTotalAmount(String(settings.totalAmount));
@@ -49,12 +52,9 @@ export default function DonationSettings({
       },
       (error) => {
         console.error('[DonationSettings] Failed to load settings:', error);
-        onError('Failed to load donation settings');
-        setLoading(false);
+        onError('Failed to load donation settings. Trying again by itself.');
       }
     );
-
-    return () => unsubscribe();
   }, [onError]);
 
   const parsedCurrentAmount = parseAmount(currentAmount);
@@ -68,6 +68,8 @@ export default function DonationSettings({
   const progressPercent = validationError
     ? 0
     : (parsedCurrentAmount / parsedTotalAmount) * 100;
+
+  const goalMet = !validationError && parsedCurrentAmount >= parsedTotalAmount;
 
   const handleSave = async () => {
     const error = validateDonationSettings(
@@ -123,7 +125,7 @@ export default function DonationSettings({
               {formatPounds(parsedTotalAmount)}
             </p>
             <p className="font-semibold text-[var(--accent-color)]">
-              {progressPercent.toFixed(1).replace(/\.0$/, '')}% complete
+              {goalMet ? 'Goal reached' : `${progressPercent.toFixed(1).replace(/\.0$/, '')}% complete`}
             </p>
           </div>
         )}
@@ -176,10 +178,11 @@ export default function DonationSettings({
             >
               <div
                 className="h-full rounded-full bg-[var(--accent-color)] transition-[width] duration-300"
-                style={{ width: `${progressPercent}%` }}
+                style={{ width: `${Math.min(progressPercent, 100)}%` }}
               />
             </div>
 
+            {goalMet && <p className="mt-3 text-sm">The display will thank everyone for reaching the goal.</p>}
             {validationError && (
               <p
                 className="mt-3 text-sm font-medium text-[var(--status-error)]"

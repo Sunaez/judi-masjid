@@ -3,43 +3,20 @@
 import { useEffect, useState } from 'react'
 import Image from 'next/image'
 
-import {
-  EID_AL_ADHA_NOTICE_END_MS,
-  EID_AL_ADHA_NOTICE_START_MS,
-  isEidAlAdhaPrayerNoticeActive,
-} from '@/lib/eidPrayerNotice'
+import { usePrayerTimesContext } from '../../display/context/PrayerTimesContext'
+import { eidMapUrl, formatEidTime, isEidPrayerNoticeActive } from '@/lib/eidPrayer'
 
 export default function EidSalahNotice() {
+  const { eidPrayer: prayer } = usePrayerTimesContext()
   const [isVisible, setIsVisible] = useState(false)
 
+  // Checked every minute, so it comes and goes by itself on a page left open.
   useEffect(() => {
-    const nowMs = Date.now()
-    const timeoutIds: number[] = []
-
-    setIsVisible(isEidAlAdhaPrayerNoticeActive(nowMs))
-
-    if (nowMs < EID_AL_ADHA_NOTICE_START_MS) {
-      timeoutIds.push(
-        window.setTimeout(
-          () => setIsVisible(true),
-          EID_AL_ADHA_NOTICE_START_MS - nowMs
-        )
-      )
-    }
-
-    if (nowMs < EID_AL_ADHA_NOTICE_END_MS) {
-      timeoutIds.push(
-        window.setTimeout(
-          () => setIsVisible(false),
-          EID_AL_ADHA_NOTICE_END_MS - nowMs
-        )
-      )
-    }
-
-    return () => {
-      timeoutIds.forEach(timeoutId => window.clearTimeout(timeoutId))
-    }
-  }, [])
+    const update = () => setIsVisible(isEidPrayerNoticeActive(prayer))
+    update()
+    const timer = window.setInterval(update, 60_000)
+    return () => window.clearInterval(timer)
+  }, [prayer])
 
   if (!isVisible) return null
 
@@ -51,16 +28,16 @@ export default function EidSalahNotice() {
             <div
               className="inline-flex w-fit items-center rounded-full bg-[var(--accent-color)] px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-[var(--background-end)]"
             >
-              Eid al-Adha notice
+              {prayer.name} notice
             </div>
 
             <div className="space-y-3">
               <h2 className="text-2xl font-bold text-[var(--text-color)]">
-                Eid al-Adha Prayer at Summerfield Park
+                {prayer.name} Prayer at {prayer.place}
               </h2>
 
               <p className="text-base leading-7 text-[var(--text-color)]">
-                Eid al-Adha Prayer will take place at Summerfield Park at 9:00am.
+                {prayer.name} Prayer will take place at {prayer.place} at {formatEidTime(prayer.time)}.
               </p>
 
               <p className="text-base leading-7 text-[var(--text-color)]">
@@ -83,13 +60,12 @@ export default function EidSalahNotice() {
                     dir="rtl"
                     className="text-right text-base leading-8 text-[var(--text-color)]"
                   >
-                    برایان و خوشکانی بەڕێز، بۆ نوێژی جەژن لە پارکی سومەرفیڵد
-                    تکایە هەر یەکە و بەرماڵێك لەگەڵ خۆیدا بێنێ. کاتژمێر ٩
+                    برایان و خوشکانی بەڕێز، بۆ نوێژی جەژن تکایە هەر یەکە و بەرماڵێك لەگەڵ خۆیدا بێنێ.
                   </p>
 
                   <p className="text-base leading-7 text-[var(--text-color)]">
-                    Dear brothers and sisters, for the Eid al-Adha prayer at
-                    Summerfield Park, please bring a prayer mat with you
+                    Dear brothers and sisters, for the Eid prayer please bring a
+                    prayer mat with you.
                   </p>
                 </div>
               </div>
@@ -98,17 +74,17 @@ export default function EidSalahNotice() {
 
           <div
             className="min-h-[260px] overflow-hidden rounded-2xl border border-[var(--accent-color)]/20 bg-[var(--background-end)]/40"
-            aria-label="Summerfield Park map"
+            aria-label={`${prayer.place} map`}
           >
             <iframe
-              src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d4017.7106427106723!2d-1.9409240605776887!3d52.48623845872842!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x4870bd2d20add84f%3A0x2d6e8cd7a26221a4!2sSummerfield%20Park!5e1!3m2!1sen!2suk!4v1779802694730!5m2!1sen!2suk"
+              src={eidMapUrl(prayer.place)}
               width="600"
               height="450"
               style={{ border: 0 }}
               allowFullScreen
               loading="lazy"
               referrerPolicy="no-referrer-when-downgrade"
-              title="Summerfield Park map"
+              title={`${prayer.place} map`}
               className="h-full min-h-[260px] w-full"
             />
           </div>

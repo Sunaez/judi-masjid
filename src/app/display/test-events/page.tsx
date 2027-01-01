@@ -8,6 +8,7 @@ import { addMinutesToTime, findActivePostPrayerEvent, getJamaatRows } from '@/li
 export default function DisplayEventsTestPage() {
   const {
     prayerTimes,
+    jumuahTimes,
     isLoading,
     isRamadan,
     isRamadanPeriod,
@@ -38,12 +39,12 @@ export default function DisplayEventsTestPage() {
 
   const jamaatRows = useMemo(() => {
     if (!prayerTimes) return [];
-    return getJamaatRows(prayerTimes, isRamadan);
-  }, [prayerTimes, isRamadan]);
+    return getJamaatRows(prayerTimes, isRamadan, jumuahTimes);
+  }, [prayerTimes, isRamadan, jumuahTimes]);
 
   const activePostPrayer = useMemo(
-    () => findActivePostPrayerEvent(prayerTimes, effectiveNow, isRamadan, 5),
-    [prayerTimes, effectiveNow, isRamadan]
+    () => findActivePostPrayerEvent(prayerTimes, effectiveNow, isRamadan, 5, 0, jumuahTimes),
+    [prayerTimes, effectiveNow, isRamadan, jumuahTimes]
   );
 
   if (isLoading || !prayerTimes) {

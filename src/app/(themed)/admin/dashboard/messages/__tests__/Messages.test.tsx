@@ -7,6 +7,7 @@ import MessagesPage from '../page'
 import MessageForm from '../MessageForm'
 
 const mockPush = jest.fn()
+jest.mock('@/app/hooks/useJumuahTimes', () => ({ useJumuahTimes: () => ({ winter: '12:45', summer: '13:30' }) }))
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush }) }))
 jest.mock('@/app/hooks/useWeather', () => ({ useWeather: () => ({ weather: { condition: 'Rain' } }) }))
 jest.mock('@/lib/firebase/prayerTimes', () => ({ getPrayerTimesByDate: jest.fn(async () => null), getTodayDateString: () => '29/01/2027' }))

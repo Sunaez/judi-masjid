@@ -6,13 +6,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { gsap } from 'gsap';
 import { usePrayerTimesContext } from '../context/PrayerTimesContext';
 import { useDebugContext } from '../context/DebugContext';
-import { findActivePostPrayerEvent, getJamaatRows } from '@/lib/prayerTimeUtils';
+import { findActivePostPrayerEvent, getJamaatRows, JUMUAH } from '@/lib/prayerTimeUtils';
 
 const WINDOW_MINUTES = 5;
 const TEST_PREVIEW_MS = 6_000;
 
 export default function PostPrayerTableOverlay() {
-  const { prayerTimes, isLoading, isRamadan } = usePrayerTimesContext();
+  const { prayerTimes, isLoading, isRamadan, jumuahTimes } = usePrayerTimesContext();
   const { postPrayerTableTestSignal, ramadanPreviewActive } = useDebugContext();
   const [now, setNow] = useState(() => new Date());
   const [testMode, setTestMode] = useState(false);
@@ -38,17 +38,16 @@ export default function PostPrayerTableOverlay() {
     () =>
       testMode
         ? { name: 'Test Prayer', time: '--:--', minutesSinceStart: 0 }
-        : findActivePostPrayerEvent(prayerTimes, now, effectiveRamadan, WINDOW_MINUTES, 3),
-    [prayerTimes, now, effectiveRamadan, testMode]
+        : findActivePostPrayerEvent(prayerTimes, now, effectiveRamadan, WINDOW_MINUTES, 3, jumuahTimes),
+    [prayerTimes, now, effectiveRamadan, testMode, jumuahTimes]
   );
 
-  const rows = useMemo(() => {
-    if (!prayerTimes) return [];
-    return getJamaatRows(prayerTimes, effectiveRamadan);
-  }, [prayerTimes, effectiveRamadan]);
+  const rows = prayerTimes ? getJamaatRows(prayerTimes, effectiveRamadan, jumuahTimes, now) : [];
 
+  // The slide-in plays once per prayer, not on every tick of the clock.
+  const activeKey = activePostPrayer && `${activePostPrayer.name} ${activePostPrayer.time}`;
   useEffect(() => {
-    if (!activePostPrayer || !rootRef.current) return;
+    if (!activeKey || !rootRef.current) return;
 
     const ctx = gsap.context(() => {
       gsap.fromTo(
@@ -59,7 +58,7 @@ export default function PostPrayerTableOverlay() {
     }, rootRef);
 
     return () => ctx.revert();
-  }, [activePostPrayer?.name, activePostPrayer?.time]);
+  }, [activeKey]);
 
   if (isLoading || !prayerTimes || !activePostPrayer) {
     return null;
@@ -95,7 +94,10 @@ export default function PostPrayerTableOverlay() {
       >
         <div className="text-center mb-6">
           <h2 className="text-7xl font-bold" style={{ color: 'var(--accent-color)' }}>
-            {testMode ? 'Post-Prayer Table Preview' : `${activePostPrayer.name} Jamaat Completed`}
+            {testMode ? 'Post-Prayer Table Preview'
+              // Neither is over yet: Taraweh's table shows as it begins, and Jumu'ah has its khutbah.
+              : ['Taraweh', JUMUAH].includes(activePostPrayer.name) ? `${activePostPrayer.name} Has Started`
+              : `${activePostPrayer.name} Jamaat Completed`}
           </h2>
           <p className="text-4xl mt-3 opacity-90">
             Post-prayer timetable showing for {minutesRemaining} more minute{minutesRemaining === 1 ? '' : 's'}

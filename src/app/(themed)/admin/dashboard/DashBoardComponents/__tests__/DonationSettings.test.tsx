@@ -25,9 +25,6 @@ jest.mock('@/lib/firebase/donationSettings', () => {
       if (totalAmount <= 0) {
         return 'The donation target must be greater than zero.';
       }
-      if (currentAmount >= totalAmount) {
-        return 'The donation target must be greater than the current amount.';
-      }
       return null;
     },
     subscribeDonationSettings: jest.fn(),
@@ -51,7 +48,21 @@ describe('DonationSettings admin panel', () => {
     });
   });
 
-  it('blocks saving when the current amount is not below the target', () => {
+  it('never offers the defaults for saving when the real amounts could not be loaded', () => {
+    mockedSubscribe.mockImplementation((_onChange, fail) => {
+      fail?.(new Error('offline') as never);
+      return jest.fn();
+    });
+    const onError = jest.fn();
+    const { unmount } = render(<DonationSettings onSuccess={jest.fn()} onError={onError} />);
+    expect(onError).toHaveBeenCalled();
+    expect(screen.queryByLabelText('Current donation amount')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save Donation Settings' })).toBeDisabled();
+    unmount();
+  });
+
+  it('records a goal that has been met', async () => {
+    mockedSave.mockResolvedValue();
     render(
       <DonationSettings onSuccess={jest.fn()} onError={jest.fn()} />
     );
@@ -60,15 +71,9 @@ describe('DonationSettings admin panel', () => {
       target: { value: '500000' },
     });
 
-    expect(
-      screen.getByText(
-        'The donation target must be greater than the current amount.'
-      )
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Save Donation Settings' })
-    ).toBeDisabled();
-    expect(mockedSave).not.toHaveBeenCalled();
+    expect(screen.getByText('Goal reached')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save Donation Settings' }));
+    await waitFor(() => expect(mockedSave).toHaveBeenCalledWith({ currentAmount: 500_000, totalAmount: 500_000 }));
   });
 
   it('blocks saving when both values are zero', () => {

@@ -3,7 +3,7 @@
 
 import { mosqueTimeOnDate, mosqueMinutes } from '@/lib/mosqueClock';
 
-import React, { useEffect, useState, useRef, useMemo } from 'react';
+import { useCallback, useEffect, useState, useRef, useMemo } from 'react';
 import { gsap } from 'gsap';
 import useMessages, { MessageWithConditions } from './Messages';
 import useValidMessages, { useWeatherMessages } from './Conditions';
@@ -16,60 +16,27 @@ import PrayerTable from './Specials/PrayerTable';
 import Taraweh from './Specials/Taraweh';
 import MessageView from './MessageView';
 import { NO_TURNS, pickMessage } from './pickMessage';
-import type { PrayerTimes } from '@/lib/normalizePrayerTimes';
 import { usePrayerTimesContext } from '@/app/display/context/PrayerTimesContext';
 import { useDebugContext } from '@/app/display/context/DebugContext';
-import { getRotatorSlotOrder, type RotatorSlotKey } from './slotConfig';
-import { addMinutesToTime } from '@/lib/prayerTimeUtils';
+import { getRotatorSlotOrder, isPrayerSlotOver } from './slotConfig';
+import type { SlideKey } from '@/lib/displaySlides';
+import { addMinutesToTime, getPostPrayerEvents, TARAWEH_MINUTES_AFTER_ISHA } from '@/lib/prayerTimeUtils';
+import { useDisplaySlides } from '@/app/hooks/useDisplaySlides';
 import { useWeather } from '@/app/hooks/useWeather';
 import EidLanternBackdrop from '@/components/EidLanternBackdrop';
-import {
-  isEidAlAdhaPrayerNoticeActive,
-} from '@/lib/eidPrayerNotice';
+import { isEidPrayerNoticeActive } from '@/lib/eidPrayer';
 
 // Duration each slot is displayed (in milliseconds)
 const DISPLAY_MS = 20_000;
 
-type RotatorSlot =
-  | { type: 'message'; key: 'message' }
-  | { type: 'weather-message'; key: 'weather-message' }
-  | {
-      type: 'special';
-      key: Exclude<RotatorSlotKey, 'message' | 'weather-message'>;
-      component: React.ComponentType<any>;
-    };
-
-function buildSlots(isRamadan: boolean, showEidAlAdhaPrayer: boolean): RotatorSlot[] {
-  return getRotatorSlotOrder(isRamadan, showEidAlAdhaPrayer).map((key): RotatorSlot => {
-    if (key === 'message') return { type: 'message', key }
-    if (key === 'weather-message') return { type: 'weather-message', key }
-
-    const componentMap: Record<
-      Exclude<RotatorSlotKey, 'message' | 'weather-message'>,
-      React.ComponentType<any>
-    > = {
-      welcome: Welcome,
-      'eid-prayer': EidPrayer,
-      'prayer-table': PrayerTable,
-      taraweh: Taraweh,
-      'date-time-weather': DateTimeWeather,
-      donation: Donation,
-      feedback: Feedback,
-    }
-
-    return {
-      type: 'special',
-      key,
-      component: componentMap[key],
-    }
-  })
-}
+/** Shown when none of the slides that are on has anything to show. */
+const FALLBACK: SlideKey[] = ['welcome'];
 
 export default function Rotator() {
   // Raw messages fetched from various sources
   const all = useMessages();
   // Prayer times from Firebase context
-  const { prayerTimes, isRamadan, isFirstTenRamadanDays, isEid } = usePrayerTimesContext();
+  const { prayerTimes, jumuahTimes, isRamadan, isFirstTenRamadanDays, isEid, eidPrayer } = usePrayerTimesContext();
   // Debug context for keyboard shortcuts
   const {
     rotatorAdvanceSignal,
@@ -87,26 +54,53 @@ export default function Rotator() {
   const { weather: weatherData } = useWeather();
   // Counter to trigger re-renders after prayer times +1min
   const [prayerRefresh, setPrayerRefresh] = useState(0);
-  const [showEidAlAdhaPrayer, setShowEidAlAdhaPrayer] = useState(false);
+  const [showEidPrayer, setShowEidPrayer] = useState(false);
+  const slides = useDisplaySlides();
   // Filter messages by validity (e.g. time-based conditions)
-  const valid = useValidMessages(all, prayerTimes, weatherData?.condition || null);
+  const valid = useValidMessages(all, prayerTimes, weatherData?.condition || null, jumuahTimes);
   // Filter messages that have weather conditions matching current weather
-  const weatherMessages = useWeatherMessages(valid, weatherData?.condition || null, prayerTimes);
-  // Build slot order dynamically (Taraweh slot only during Ramadan)
+  const weatherMessages = useWeatherMessages(valid, weatherData?.condition || null, prayerTimes, jumuahTimes);
   const slots = useMemo(
-    () => buildSlots(effectiveRamadan, showEidAlAdhaPrayer),
-    [effectiveRamadan, showEidAlAdhaPrayer]
+    () => getRotatorSlotOrder(effectiveRamadan, showEidPrayer, slides),
+    [effectiveRamadan, showEidPrayer, slides]
   );
 
-  // Index of the current slot (cycles through `slots`)
-  const [index, setIndex] = useState(0);
+  // Slides with nothing to show right now are passed over.
+  const minute = mosqueMinutes();
+  const hasContent = (key: SlideKey) =>
+    key === 'message' ? valid.length > 0
+      : key === 'weather-message' ? weatherMessages.length > 0
+      : key === 'prayer-table' || key === 'taraweh' ? !isPrayerSlotOver(key, prayerTimes, minute, jumuahTimes)
+      : true;
+  const active = slots.some(hasContent) ? slots : FALLBACK;
+
+  // `turn` goes up with every slide, so that showing the same slide twice in a row still starts it again.
+  const [{ turn, index }, setPosition] = useState({ turn: 0, index: 0 });
+  const goTo = useCallback((next: (index: number) => number) =>
+    setPosition(position => ({ turn: position.turn + 1, index: next(position.index) % active.length })), [active]);
+  const slot = active[index % active.length];
+  const skip = !hasContent(slot);
+
+  useEffect(() => {
+    if (skip) goTo(i => i + 1);
+  }, [skip, turn, goTo]);
+
+  // Start over when the slides change, such as after an edit in the admin.
+  const shownSlides = useRef(active);
+  useEffect(() => {
+    if (shownSlides.current === active) return;
+    shownSlides.current = active;
+    goTo(() => 0);
+  }, [active, goTo]);
+
   // The message object to show when in a message slot
   const [currentMessage, setCurrentMessage] = useState<MessageWithConditions | null>(null);
   // The weather-conditional message to show when in a weather-message slot
   const [currentWeatherMessage, setCurrentWeatherMessage] = useState<MessageWithConditions | null>(null);
   // Which message was picked, and for which slot
-  const pickRef = useRef({ index: -1, id: '' });
+  const pickRef = useRef({ turn: -1, id: '' });
   const turnsRef = useRef(NO_TURNS);
+  const lastWeatherMessage = useRef('');
   const lastAdvanceSignal = useRef(rotatorAdvanceSignal);
   const lastDonationSignal = useRef(donationGoalPreviewSignal);
 
@@ -114,13 +108,8 @@ export default function Rotator() {
   const containerRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
 
-  // Keep index valid if slot count changes (e.g. Ramadan starts/ends)
   useEffect(() => {
-    setIndex(prev => prev % slots.length);
-  }, [slots.length]);
-
-  useEffect(() => {
-    const update = () => setShowEidAlAdhaPrayer(isEidAlAdhaPrayerNoticeActive());
+    const update = () => setShowEidPrayer(isEidPrayerNoticeActive(eidPrayer));
     update();
     const timer = setInterval(update, 60_000);
     window.addEventListener('focus', update);
@@ -130,7 +119,7 @@ export default function Rotator() {
       window.removeEventListener('focus', update);
       document.removeEventListener('visibilitychange', update);
     };
-  }, []);
+  }, [eidPrayer]);
 
   // ─── Schedule Re-Render After Jama‘at/Maghrib ─────────────────────────────────
   // Sets up a timeout for each prayer's jama‘at time +1 minute or maghrib +1 minute.
@@ -138,22 +127,10 @@ export default function Rotator() {
   useEffect(() => {
     if (!prayerTimes) return;
 
-    // Keys we want to observe (+1min after these triggers)
-    type Key = keyof PrayerTimes;
-    const triggerKeys: Key[] = [
-      'fajrJamaat',
-      'dhuhrJamaat',
-      'asrJamaat',
-      'ishaJamaat',
-      'maghrib',
-    ];
-
     const now = Date.now();
     const timers: number[] = [];
 
-    triggerKeys.forEach(key => {
-      const timeStr = prayerTimes[key];      // e.g. "18:45"
-      if (!timeStr) return;
+    getPostPrayerEvents(prayerTimes, false, jumuahTimes).forEach(({ time: timeStr }) => {
       const [h, m] = timeStr.split(':').map(Number);
       const fire = mosqueTimeOnDate(h, m + 1);         // schedule at HH:(MM+1):00
       const delay = fire.getTime() - now;
@@ -167,7 +144,7 @@ export default function Rotator() {
 
     // Cleanup on unmount or if prayerTimes changes
     return () => timers.forEach(id => clearTimeout(id));
-  }, [prayerTimes]);
+  }, [prayerTimes, jumuahTimes]);
 
   // ─── Brief Blur on Prayer Refresh ────────────────────────────────────────────
   // Applies a small blur class for 1 second whenever prayerRefresh increments.
@@ -186,101 +163,62 @@ export default function Rotator() {
 
   // ─── Pick a Message for the Message Slots ─────────────────────────────────────
   // The choice is kept for as long as the slot is on screen and the message is still allowed, so
-  // the once-a-minute check of the rules doesn't swap it halfway. With nothing to show, skip on.
+  // the once-a-minute check of the rules doesn't swap it halfway.
   useEffect(() => {
-    const slot = slots[index];
-    if (slot?.type !== 'message' && slot?.type !== 'weather-message') {
-      pickRef.current = { index: -1, id: '' };
+    if (slot !== 'message' && slot !== 'weather-message') {
+      pickRef.current = { turn: -1, id: '' };
       return;
     }
-    const [choices, setChoice] = slot.type === 'message' ? [valid, setCurrentMessage] : [weatherMessages, setCurrentWeatherMessage];
+    const [choices, setChoice] = slot === 'message' ? [valid, setCurrentMessage] : [weatherMessages, setCurrentWeatherMessage];
     if (choices.length === 0) {
-      if (slot.type === 'message') turnsRef.current = pickMessage(choices, turnsRef.current).turns;
-      setIndex(i => (i + 1) % slots.length);
+      if (slot === 'message') turnsRef.current = pickMessage(choices, turnsRef.current).turns;
       return;
     }
-    const kept = pickRef.current.index === index ? choices.find(({ id }) => id === pickRef.current.id) : undefined;
-    let choice = kept;
-    if (!choice && slot.type === 'message') {
+    let choice = pickRef.current.turn === turn ? choices.find(({ id }) => id === pickRef.current.id) : undefined;
+    if (!choice && slot === 'message') {
       const next = pickMessage(choices, turnsRef.current);
       turnsRef.current = next.turns;
       choice = next.choice;
     }
-    choice ??= choices[Math.floor(Math.random() * choices.length)];
-    pickRef.current = { index, id: choice.id };
-    setChoice(choice);
-  }, [index, valid, weatherMessages, slots]);
-
-  // ─── Skip PrayerTable When All Prayers Have Passed ─────────────────────────────
-  // After Isha is finished for the day (or if there are no times today), skip these slots entirely.
-  useEffect(() => {
-    const slot = slots[index];
-    if (!slot) return;
-
-    if (slot.type === 'special' && (slot.key === 'prayer-table' || slot.key === 'taraweh')) {
-      const toMin = (t: string) => {
-        const [h, m] = t.split(':').map(Number);
-        return h * 60 + m;
-      };
-      const now = new Date();
-      const currentMin = mosqueMinutes(now);
-
-      // Check if all relevant prayers have passed (Taraweh is last during Ramadan)
-      const allTimes = [
-        prayerTimes?.fajrJamaat,
-        prayerTimes?.dhuhrJamaat,
-        prayerTimes?.asrJamaat,
-        prayerTimes?.maghrib,
-        prayerTimes?.ishaJamaat,
-      ].flatMap(time => time ? [toMin(time)] : []);
-      const noTaraweh = slot.key === 'taraweh' && !prayerTimes?.ishaJamaat;
-      if (effectiveRamadan && prayerTimes?.ishaJamaat) {
-        allTimes.push(toMin(addMinutesToTime(prayerTimes.ishaJamaat, 20)));
-      }
-      const allPassed = allTimes.every(t => currentMin > t);
-
-      if (allPassed || noTaraweh) {
-        // Skip to next slot
-        setIndex(i => (i + 1) % slots.length);
-      }
+    if (!choice) {
+      // Not the same weather message twice in a row, unless it is the only one.
+      const others = choices.filter(({ id }) => id !== lastWeatherMessage.current);
+      const pool = others.length > 0 ? others : choices;
+      choice = pool[Math.floor(Math.random() * pool.length)];
     }
-  }, [index, prayerTimes, slots, effectiveRamadan]);
+    if (slot === 'weather-message') lastWeatherMessage.current = choice.id;
+    pickRef.current = { turn, id: choice.id };
+    setChoice(choice);
+  }, [turn, slot, valid, weatherMessages]);
 
   // ─── Advance Through Slots on Interval ───────────────────────────────────────
-  // Advance after DISPLAY_MS. Resetting on index changes gives manual previews
+  // Advance after DISPLAY_MS. Resetting on every turn gives manual previews
   // their full display duration.
   useEffect(() => {
-    const timeout = window.setTimeout(() => {
-      setIndex(i => (i + 1) % slots.length);
-    }, DISPLAY_MS);
+    const timeout = window.setTimeout(() => goTo(i => i + 1), DISPLAY_MS);
     return () => window.clearTimeout(timeout);
-  }, [index, slots.length]);
+  }, [turn, goTo]);
 
   // ─── Debug: Advance on Key 2 Press ─────────────────────────────────────────────
   // When rotatorAdvanceSignal changes (triggered by pressing "2"), advance to next slot
   useEffect(() => {
     if (rotatorAdvanceSignal > 0 && rotatorAdvanceSignal !== lastAdvanceSignal.current) {
       lastAdvanceSignal.current = rotatorAdvanceSignal;
-      setIndex(i => (i + 1) % slots.length);
+      goTo(i => i + 1);
     }
-  }, [rotatorAdvanceSignal, slots.length]);
+  }, [rotatorAdvanceSignal, goTo]);
 
   // Debug: jump directly to the donation goal slide on "I".
   useEffect(() => {
     if (!donationGoalPreviewSignal || donationGoalPreviewSignal === lastDonationSignal.current) return;
     lastDonationSignal.current = donationGoalPreviewSignal;
 
-    const donationIndex = slots.findIndex(
-      slot => slot.type === 'special' && slot.key === 'donation'
-    );
-
-    if (donationIndex >= 0) {
-      setIndex(donationIndex);
-    }
-  }, [donationGoalPreviewSignal, slots]);
+    const donationIndex = active.indexOf('donation');
+    if (donationIndex >= 0) goTo(() => donationIndex);
+  }, [donationGoalPreviewSignal, active, goTo]);
 
   // ─── GSAP Entry/Exit Animation ───────────────────────────────────────────────
-  // Runs on every change of `index` or `prayerRefresh` to replay the fade-in/progress/fade-out.
+  // Runs on every `turn` or change of `prayerRefresh` to replay the fade-in/progress/fade-out.
   useEffect(() => {
     const ctx = gsap.context(() => {
       const tl = gsap.timeline();
@@ -304,60 +242,43 @@ export default function Rotator() {
     }, containerRef);
 
     return () => ctx.revert();
-  }, [index, prayerRefresh, donationGoalPreviewSignal]);
+  }, [turn, prayerRefresh]);
 
   // ─── Render Logic ───────────────────────────────────────────────────────────
-  const slot = slots[index] ?? slots[0];
-  if (!slot) return null;
-
-  let content: React.ReactNode;
-
-  // `index` plays the animations again each time the slot comes round.
+  // `turn` plays the animations again each time a slide comes round.
   const renderMessage = (msg: MessageWithConditions | null) =>
-    msg && <MessageView key={msg.id} message={msg} playKey={index} />;
+    msg && <MessageView key={msg.id} message={msg} playKey={turn} />;
 
-  if (slot.type === 'message') {
-    // Show the two-panel Arabic/English message + footer
-    content = renderMessage(currentMessage);
-  } else if (slot.type === 'weather-message') {
-    // Show a weather-conditional message (same layout as regular messages)
-    // Note: If no weather messages match, the slot is skipped entirely (see useEffect above)
-    content = renderMessage(currentWeatherMessage);
-  } else {
-    // Render a special component with its specific props
-    const Special = slot.component as React.ComponentType<any>;
-    const specialProps: Record<string, any> =
-      slot.key === 'date-time-weather'
-        ? {
-            temperature: weatherData?.temp ?? null,
-            condition: weatherData?.condition ?? 'Weather unavailable',
-            iconCode: weatherData?.iconCode ?? '',
-            displayDuration: DISPLAY_MS,
-          }
-        : slot.key === 'prayer-table'
-        ? { prayerTimes, displayDuration: DISPLAY_MS }
-        : slot.key === 'taraweh'
-        ? {
-            displayDuration: DISPLAY_MS,
-            tarawehTime: prayerTimes?.ishaJamaat ? addMinutesToTime(prayerTimes.ishaJamaat, 20) : '--:--',
-          }
-        : slot.key === 'welcome'
-        ? { displayDuration: DISPLAY_MS, greetingText: welcomeGreetingText }
-        : { displayDuration: DISPLAY_MS };
+  const timing = { displayDuration: DISPLAY_MS };
+  const renderSlide = (key: Exclude<SlideKey, 'message' | 'weather-message'>) => {
+    switch (key) {
+      case 'welcome':
+        return <Welcome {...timing} greetingText={welcomeGreetingText} />;
+      case 'eid-prayer':
+        return <EidPrayer {...timing} prayer={eidPrayer} />;
+      case 'prayer-table':
+        return <PrayerTable {...timing} />;
+      case 'taraweh':
+        return <Taraweh {...timing} tarawehTime={prayerTimes?.ishaJamaat ? addMinutesToTime(prayerTimes.ishaJamaat, TARAWEH_MINUTES_AFTER_ISHA) : '--:--'} />;
+      case 'date-time-weather':
+        return (
+          <DateTimeWeather
+            {...timing}
+            temperature={weatherData?.temp ?? null}
+            condition={weatherData?.condition ?? 'Weather unavailable'}
+            iconCode={weatherData?.iconCode ?? ''}
+          />
+        );
+      case 'donation':
+        return <Donation {...timing} />;
+      case 'feedback':
+        return <Feedback {...timing} />;
+    }
+  };
 
-    content = (
-      <div className="flex-1 flex items-center justify-center p-8">
-        <Special
-          key={
-            slot.key === 'donation'
-              ? `donation-${donationGoalPreviewSignal}`
-              : slot.key
-          }
-          {...specialProps}
-        />
-      </div>
-    );
-  }
+  const content = slot === 'message' ? renderMessage(currentMessage)
+    : slot === 'weather-message' ? renderMessage(currentWeatherMessage)
+    : <div key={turn} className="flex-1 flex items-center justify-center p-8">{renderSlide(slot)}</div>;
 
   // ─── Main Container ─────────────────────────────────────────────────────────
   // Background wrapper is separate to prevent flash during content transitions

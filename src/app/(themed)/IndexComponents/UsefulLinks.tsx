@@ -243,7 +243,7 @@ export default function UsefulLinks() {
             </h2>
           </div>
           <p className="text-base leading-7 text-[var(--text-color)]">
-            A cleaner collection of the links already used on the site, grouped for quicker scanning.
+            Trusted places to read, listen and learn, and ways to keep up with the masjid.
           </p>
         </div>
       </div>

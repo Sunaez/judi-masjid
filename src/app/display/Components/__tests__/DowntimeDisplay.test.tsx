@@ -109,6 +109,13 @@ describe('DowntimeDisplay', () => {
     expect(screen.getByText(/2024/i)).toBeInTheDocument();
   });
 
+  it('shows the same Islamic date as the rest of the display, on the first day of Ramadan', () => {
+    jest.setSystemTime(new Date('2027-02-08T20:30:00Z'));
+    render(<DowntimeDisplay />);
+    expect(screen.getByText('Ramadan 1, 1448 AH')).toBeInTheDocument();
+    expect(screen.getByText(/^Monday,? 8 February 2027$/)).toBeInTheDocument();
+  });
+
   it('should show loading instead of using today’s Fajr for tomorrow', () => {
     render(<DowntimeDisplay />);
     expect(screen.getByText('Loading prayer times...')).toBeInTheDocument();

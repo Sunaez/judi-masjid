@@ -66,7 +66,7 @@ function DonationThankYouOverlay({ onClose }: { onClose: () => void }) {
           </DialogTitle>
           <p className="mt-4 leading-7 text-[var(--text-color)]">
             May Allah accept it from you and place barakah in your giving. Your
-            support helps Al Judi Masjid continue serving the community.
+            support helps Al-Judi Masjid continue serving the community.
           </p>
         </DialogPanel>
       </div>

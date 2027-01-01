@@ -13,7 +13,7 @@ before(async () => {
 after(async () => { await environment?.cleanup(); });
 
 for (const path of [
-  'settings/donation', 'settings/slideshow', 'state/slideshow',
+  'settings/donation', 'settings/slideshow', 'settings/slides', 'settings/eidPrayer', 'state/slideshow',
   'messages/example', 'messages/example/conditions/weather',
   'prayerTimes/2026/09/06', 'weather/current', 'timetables/example',
   'future/example/nested/document',

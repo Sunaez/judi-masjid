@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { db } from '@/lib/firebase';
 import { readConditions } from '@/lib/firebase/messages';
+import { isOfflineGuess } from '@/lib/firebase/offlineGuess';
 import {
   collection,
   query,
@@ -87,7 +88,7 @@ export default function useMessages() {
       if (disposed) return;
       unsubscribe?.();
       unsubscribe = onSnapshot(q, snap => {
-        if (disposed) return;
+        if (disposed || isOfflineGuess(snap, snap.empty)) return;
         cancelPending();
         retryDelay = INITIAL_RETRY_MS;
         return loadSnapshot(snap, generation);

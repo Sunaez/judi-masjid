@@ -244,7 +244,7 @@ export default function LogIn() {
           </button>
 
           <p className="admin-login-note">
-            Admin sessions are limited to this browser session. Use Logout when finished.
+            Admin sessions are limited to this browser session. Use Sign out when finished.
           </p>
         </form>
       </main>

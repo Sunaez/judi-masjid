@@ -18,7 +18,7 @@ const contactCards = [
 
 export default function ContactPage() {
   return (
-    <SectionShell eyebrow="Contact" title="Get in touch with Al Judi Masjid">
+    <SectionShell eyebrow="Contact" title="Get in touch with Al-Judi Masjid">
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="grid gap-4 md:grid-cols-3">
           {contactCards.map(({ label, value, href, Icon }) => (

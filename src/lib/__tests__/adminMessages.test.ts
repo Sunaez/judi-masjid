@@ -22,4 +22,12 @@ describe('adminMessages', () => {
     );
     expect(getPasswordResetFeedback('auth/invalid-email').help).toHaveLength(1);
   });
+
+  it('does not claim a reset link was sent when sending failed', () => {
+    for (const code of ['auth/too-many-requests', 'auth/internal-error', '']) {
+      const { message, help } = getPasswordResetFeedback(code);
+      expect(message).not.toMatch(/has been sent/);
+      expect(help).not.toHaveLength(0);
+    }
+  });
 });

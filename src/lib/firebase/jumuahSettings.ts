@@ -3,6 +3,7 @@ import { auth, db } from '../firebase'
 import { ensureAdminAccess } from '../adminClient'
 import { DEFAULT_JUMUAH_TIMES, normalizeJumuahTimes, validateJumuahTimes, type JumuahTimes } from '../jumuah'
 import { refreshPublicPages } from '../refreshPublicPages'
+import { isOfflineGuess, offlineError } from './offlineGuess'
 
 const JUMUAH_SETTINGS_REF = doc(db, 'settings', 'jumuah')
 
@@ -12,7 +13,10 @@ export function subscribeJumuahTimes(
 ): Unsubscribe {
   return onSnapshot(
     JUMUAH_SETTINGS_REF,
-    snapshot => onChange(snapshot.exists() ? normalizeJumuahTimes(snapshot.data()) : DEFAULT_JUMUAH_TIMES),
+    snapshot => {
+      if (isOfflineGuess(snapshot, !snapshot.exists())) return onError?.(offlineError())
+      onChange(snapshot.exists() ? normalizeJumuahTimes(snapshot.data()) : DEFAULT_JUMUAH_TIMES)
+    },
     onError,
   )
 }

@@ -31,7 +31,9 @@ describe('donationSettings', () => {
     mockedOnSnapshot.mockReset();
   });
 
-  it('accepts zero or a positive current amount below the target', () => {
+  it('accepts zero or a positive amount, also once the goal is met or passed', () => {
+    expect(validateDonationSettings(500_000, 500_000)).toBeNull();
+    expect(validateDonationSettings(600_000, 500_000)).toBeNull();
     expect(validateDonationSettings(0, 500_000)).toBeNull();
     expect(validateDonationSettings(200_000, 500_000)).toBeNull();
     expect(validateDonationSettings(499_999.99, 500_000)).toBeNull();
@@ -40,8 +42,7 @@ describe('donationSettings', () => {
   it.each([
     [0, 0],
     [-1, 500_000],
-    [500_000, 500_000],
-    [600_000, 500_000],
+    [100, 0],
     [Number.NaN, 500_000],
     [200_000, Number.POSITIVE_INFINITY],
   ])('rejects invalid values: current=%s total=%s', (current, total) => {
@@ -51,7 +52,7 @@ describe('donationSettings', () => {
   it('falls back to defaults for malformed Firestore data', () => {
     expect(
       normalizeDonationSettings({
-        currentAmount: 600_000,
+        currentAmount: -1,
         totalAmount: 500_000,
       })
     ).toEqual(DEFAULT_DONATION_SETTINGS);
@@ -60,10 +61,10 @@ describe('donationSettings', () => {
   it('does not write invalid values to Firestore', async () => {
     await expect(
       saveDonationSettings({
-        currentAmount: 500_000,
+        currentAmount: -1,
         totalAmount: 500_000,
       })
-    ).rejects.toThrow('greater than the current amount');
+    ).rejects.toThrow('cannot be negative');
 
     expect(mockedSetDoc).not.toHaveBeenCalled();
   });

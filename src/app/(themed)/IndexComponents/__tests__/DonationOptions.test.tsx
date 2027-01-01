@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import DonationOptions from '../DonationOptions'
 
@@ -23,6 +23,18 @@ describe('DonationOptions donate button', () => {
     expect(screen.getByLabelText(/donation amount/i)).toHaveFocus()
     expect(screen.getByLabelText(/donation amount/i)).toHaveAttribute('aria-invalid', 'true')
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('can be pressed again after coming back from Stripe to the page as it was left', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockReturnValue(new Promise(() => {}))
+    render(<DonationOptions />)
+    await user.type(screen.getByLabelText(/donation amount/i), '10')
+    await user.click(screen.getByRole('button', { name: /donate securely with stripe/i }))
+    expect(screen.getByRole('button', { name: /opening stripe checkout/i })).toBeDisabled()
+
+    fireEvent(window, Object.assign(new Event('pageshow'), { persisted: true }))
+    expect(screen.getByRole('button', { name: /donate securely with stripe/i })).toBeEnabled()
   })
 
   it('clears the message once an amount is typed and starts checkout', async () => {

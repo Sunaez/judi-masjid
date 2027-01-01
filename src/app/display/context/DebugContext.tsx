@@ -255,8 +255,8 @@ export function DebugProvider({ children }: { children: ReactNode }) {
   // Keyboard event handler - attached once, reads from ref
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Ignore if typing in an input
-      if (e.repeat || (e.target instanceof HTMLElement && e.target.isContentEditable) || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      // Ignore if typing in an input, or using a browser shortcut such as Ctrl+1
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof HTMLElement && e.target.isContentEditable) || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
         return;
       }
 
@@ -308,7 +308,7 @@ export function DebugProvider({ children }: { children: ReactNode }) {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [restoreAutomaticMode]); // Stable callback; listener attached once
+  }, [restoreAutomaticMode, showNotification]); // Stable callbacks; listener attached once
 
   const value: DebugContextValue = {
     downtimeOverride,

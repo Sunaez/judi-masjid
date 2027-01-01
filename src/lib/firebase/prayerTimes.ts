@@ -5,7 +5,6 @@ import {
   getDoc,
   setDoc,
   collection,
-  query,
   getDocs,
   writeBatch,
   serverTimestamp,
@@ -15,6 +14,7 @@ import { db } from '../firebase';
 import type { RawPrayerTimes } from '@/app/FetchPrayerTimes';
 import { isSimulatedConnectionError } from '@/app/display/context/displayFlags';
 import { refreshPublicPages } from '../refreshPublicPages';
+import { isOfflineGuess, offlineError } from './offlineGuess';
 
 /**
  * Firestore prayer time document structure
@@ -33,15 +33,6 @@ export interface PrayerTimeDocument extends RawPrayerTimes {
 function parseDateString(dateStr: string): { year: string; month: string; day: string } {
   const [day, month, year] = dateStr.split('/');
   return { year, month, day };
-}
-
-/**
- * Get the Firestore document path for a specific date
- * Structure: prayerTimes/{year}/{month}/{day}
- */
-function getDocumentPath(dateStr: string): string {
-  const { year, month, day } = parseDateString(dateStr);
-  return `prayerTimes/${year}/${month}/${day}`;
 }
 
 /**
@@ -206,72 +197,11 @@ export async function getPrayerTimesByMonth(
   try {
     const monthRef = collection(db, 'prayerTimes', year, month);
     const querySnapshot = await getDocs(monthRef);
-    // Offline, Firestore answers from its cache; an empty answer then doesn't mean an empty month.
-    if (querySnapshot.empty && querySnapshot.metadata?.fromCache) throw new Error('offline');
+    if (isOfflineGuess(querySnapshot, querySnapshot.empty)) throw offlineError();
 
     return querySnapshot.docs.map(doc => doc.data() as PrayerTimeDocument);
   } catch (error) {
     console.error('Error fetching monthly prayer times:', error);
     throw new Error(`Failed to fetch prayer times for ${month}/${year}`);
-  }
-}
-
-/**
- * Move old prayer times to legacy collection
- * @param beforeDate Only move times before this date (DD/MM/YYYY)
- */
-export async function moveToLegacy(beforeDate: string): Promise<number> {
-  try {
-    const { year, month, day } = parseDateString(beforeDate);
-    const cutoffDate = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
-
-    // Get all years
-    const yearsRef = collection(db, 'prayerTimes');
-    const yearsSnapshot = await getDocs(yearsRef);
-
-    let movedCount = 0;
-    const batch = writeBatch(db);
-
-    for (const yearDoc of yearsSnapshot.docs) {
-      const yearId = yearDoc.id;
-      if (yearId === 'legacy') continue; // Skip legacy collection
-
-      // Get all months in this year
-      const monthsRef = collection(db, 'prayerTimes', yearId);
-      const monthsSnapshot = await getDocs(query(monthsRef));
-
-      for (const monthDoc of monthsSnapshot.docs) {
-        const monthId = monthDoc.id;
-
-        // Get all days in this month
-        const daysRef = collection(db, 'prayerTimes', yearId, monthId);
-        const daysSnapshot = await getDocs(query(daysRef));
-
-        for (const dayDoc of daysSnapshot.docs) {
-          const data = dayDoc.data() as PrayerTimeDocument;
-          const [d, m, y] = data.date.split('/').map(Number);
-          const docDate = new Date(y, m - 1, d);
-
-          if (docDate < cutoffDate) {
-            // Move to legacy
-            const legacyRef = doc(db, 'prayerTimes', 'legacy', `${yearId}-${monthId}-${dayDoc.id}`);
-            batch.set(legacyRef, data);
-
-            // Delete from original location
-            batch.delete(dayDoc.ref);
-            movedCount++;
-          }
-        }
-      }
-    }
-
-    if (movedCount > 0) {
-      await batch.commit();
-    }
-
-    return movedCount;
-  } catch (error) {
-    console.error('Error moving to legacy:', error);
-    throw new Error('Failed to move prayer times to legacy');
   }
 }

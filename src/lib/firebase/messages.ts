@@ -6,6 +6,7 @@ import {
 } from 'firebase/firestore'
 import type { ConditionData, MessageData } from '@/app/display/Components/Rotator/types'
 import { db } from '@/lib/firebase'
+import { isOfflineGuess, offlineError } from './offlineGuess'
 
 export interface SavedMessage extends MessageData {
   id: string
@@ -45,7 +46,10 @@ export function subscribeMessages(onChange: (messages: SavedMessage[]) => void, 
       if (!stopped && version === latest) onError(error as Error)
     }
   }
-  const unsubscribe = onSnapshot(query(collection(db, 'messages'), orderBy('createdAt', 'desc')), snapshot => { void load(snapshot) }, onError)
+  const unsubscribe = onSnapshot(query(collection(db, 'messages'), orderBy('createdAt', 'desc')), snapshot => {
+    if (isOfflineGuess(snapshot, snapshot.empty)) onError(offlineError())
+    else void load(snapshot)
+  }, onError)
   return () => { stopped = true; unsubscribe() }
 }
 

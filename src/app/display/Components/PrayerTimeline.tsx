@@ -7,7 +7,8 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import TimeUntil from './TimeUntil'
 import { usePrayerTimesContext } from '../context/PrayerTimesContext'
 import { useDebugContext } from '../context/DebugContext'
-import { addMinutesToTime } from '@/lib/prayerTimeUtils'
+import type { JumuahTimes } from '@/lib/jumuah'
+import { getJamaatRows, JUMUAH } from '@/lib/prayerTimeUtils'
 import { IndicatorLight } from '../ThemeProvider'
 import { SIMULATED_ERROR_INTERVAL_MS } from '../context/constants'
 
@@ -15,6 +16,7 @@ const ICON_MAP: Record<string, string> = {
   Fajr: '/Icons/white-fajr.webp',
   Sunrise: '/Icons/white-sunrise.webp',
   Dhuhr: '/Icons/white-dhuhr.webp',
+  [JUMUAH]: '/Icons/white-dhuhr.webp',
   Asr: '/Icons/white-asr.webp',
   Maghrib: '/Icons/white-maghrib.webp',
   Isha: '/Icons/white-isha.webp',
@@ -55,19 +57,12 @@ function formatEventTime(event: Event): string {
   return event.timeString.replace(/^0(?=\d:)/, '')
 }
 
-function buildEvents(prayerTimes: NonNullable<ReturnType<typeof usePrayerTimesContext>['prayerTimes']>, includeTaraweh: boolean): Event[] {
-  const rows: { name: string; type: Event['type']; timeString: string | null }[] = [
-    { name: 'Fajr', type: 'jamaat', timeString: prayerTimes.fajrJamaat },
-    { name: 'Sunrise', type: 'sunrise', timeString: prayerTimes.sunrise },
-    { name: 'Dhuhr', type: 'jamaat', timeString: prayerTimes.dhuhrJamaat },
-    { name: 'Asr', type: 'jamaat', timeString: prayerTimes.asrJamaat },
-    { name: 'Maghrib', type: 'prayer', timeString: prayerTimes.maghrib },
-    { name: 'Isha', type: 'prayer', timeString: prayerTimes.ishaJamaat },
-  ]
-
-  if (includeTaraweh && prayerTimes.ishaJamaat) {
-    rows.push({ name: 'Taraweh', type: 'prayer', timeString: addMinutesToTime(prayerTimes.ishaJamaat, 20) })
-  }
+function buildEvents(prayerTimes: NonNullable<ReturnType<typeof usePrayerTimesContext>['prayerTimes']>, includeTaraweh: boolean, jumuahTimes?: JumuahTimes): Event[] {
+  const rows: { name: string; type: Event['type']; timeString: string | null }[] =
+    getJamaatRows(prayerTimes, includeTaraweh, jumuahTimes).map(({ name, jamaatTime }) => ({
+      name, timeString: jamaatTime, type: ['Maghrib', 'Isha', 'Taraweh'].includes(name) ? 'prayer' : 'jamaat',
+    }))
+  rows.splice(1, 0, { name: 'Sunrise', type: 'sunrise', timeString: prayerTimes.sunrise })
 
   // A missing time is left off the timeline; the others keep their places.
   return rows.flatMap(({ timeString, ...row }) => timeString ? [{ ...row, timeString, time: toDate(timeString) }] : [])
@@ -78,7 +73,7 @@ interface PrayerTimelineProps {
 }
 
 const PrayerTimeline = memo(function PrayerTimeline({ connectionFailed }: PrayerTimelineProps) {
-  const { prayerTimes, isLoading, isRamadan, isDayMissing } = usePrayerTimesContext()
+  const { prayerTimes, isLoading, isRamadan, isDayMissing, jumuahTimes } = usePrayerTimesContext()
   const { ramadanPreviewActive } = useDebugContext()
   const includeTaraweh = isRamadan || ramadanPreviewActive
 
@@ -122,13 +117,13 @@ const PrayerTimeline = memo(function PrayerTimeline({ connectionFailed }: Prayer
   const { events, range } = useMemo(() => {
     if (!prayerTimes) return { events: [], range: null }
 
-    const nextEvents = buildEvents(prayerTimes, includeTaraweh)
+    const nextEvents = buildEvents(prayerTimes, includeTaraweh, jumuahTimes)
     if (nextEvents.length === 0) return { events: [], range: null }
     const start = new Date(nextEvents[0].time.getTime() - PRE_EVENT_HOURS * 3_600_000)
     const end = new Date(nextEvents[nextEvents.length - 1].time.getTime() + POST_EVENT_HOURS * 3_600_000)
 
     return { events: nextEvents, range: { start, end } }
-  }, [prayerTimes, includeTaraweh])
+  }, [prayerTimes, includeTaraweh, jumuahTimes])
 
   const adjustedLeftByEventName = useMemo(() => {
     if (!range || events.length === 0) return new Map<string, number>()

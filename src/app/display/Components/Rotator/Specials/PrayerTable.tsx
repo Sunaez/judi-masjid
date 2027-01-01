@@ -4,6 +4,7 @@ import { mosqueMinutes, MOSQUE_TIME_ZONE } from '@/lib/mosqueClock';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { gsap } from 'gsap';
+import { getJamaatRows, timeToMinutes } from '@/lib/prayerTimeUtils';
 import { usePrayerTimesContext } from '@/app/display/context/PrayerTimesContext';
 
 interface PrayerTableProps {
@@ -15,7 +16,7 @@ const NIGHT_PRAYERS = new Set(['Fajr', 'Maghrib', 'Isha']);
 
 export default function PrayerTable({ displayDuration }: PrayerTableProps) {
   // Get prayer times from Firebase context
-  const { prayerTimes } = usePrayerTimesContext();
+  const { prayerTimes, jumuahTimes } = usePrayerTimesContext();
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Real-time clock state
@@ -75,20 +76,9 @@ export default function PrayerTable({ displayDuration }: PrayerTableProps) {
   }
 
   const currentMin = mosqueMinutes(now);
-  const toMin = (t: string) => {
-    const [h, m] = t.split(':').map(Number);
-    return h * 60 + m;
-  };
-
-  const allTimes = [
-    { name: 'Fajr',    time: prayerTimes.fajrJamaat },
-    { name: 'Dhuhr',   time: prayerTimes.dhuhrJamaat },
-    { name: 'Asr',     time: prayerTimes.asrJamaat },
-    { name: 'Maghrib', time: prayerTimes.maghrib },
-    { name: 'Isha',    time: prayerTimes.ishaJamaat },
-  ];
   // A prayer with no jama'at time is left out.
-  const upcoming = allTimes.flatMap(({ name, time }) => time && toMin(time) > currentMin ? [{ name, time }] : []);
+  const upcoming = getJamaatRows(prayerTimes, false, jumuahTimes, now)
+    .flatMap(({ name, jamaatTime: time }) => time && timeToMinutes(time) > currentMin ? [{ name, time }] : []);
 
   if (upcoming.length === 0) {
     return (
@@ -112,7 +102,6 @@ export default function PrayerTable({ displayDuration }: PrayerTableProps) {
       }}
     >
       {/* Real-time clock row */}
-{/* Real-time clock row */}
 <div
   style={{
     gridColumn: `1 / span ${upcoming.length}`,
@@ -120,10 +109,10 @@ export default function PrayerTable({ displayDuration }: PrayerTableProps) {
     fontSize: '43.2px',
     fontWeight: 'bold',
     padding: '0.5rem 0',
-    color: 'var(--text-color)', // <-- Added this line
+    color: 'var(--text-color)',
   }}
 >
-  {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: MOSQUE_TIME_ZONE })}
+  {now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: MOSQUE_TIME_ZONE })}
 </div>
 
 

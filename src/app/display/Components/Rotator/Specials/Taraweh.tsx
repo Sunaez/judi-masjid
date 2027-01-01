@@ -44,7 +44,7 @@ export default function Taraweh({ displayDuration, tarawehTime }: TarawehProps) 
           y: -8,
           repeat: 1,
           yoyo: true,
-          duration: idleSec / 2 || 0.4,
+          duration: idleSec / 4 || 0.4,
           ease: 'sine.inOut',
         },
         `+=${idleSec / 4}`
@@ -59,7 +59,7 @@ export default function Taraweh({ displayDuration, tarawehTime }: TarawehProps) 
           ease: 'power1.in',
           stagger: 0.1,
         },
-        `+=${idleSec / 2}`
+        totalSec - exitDur - 0.1
       );
     }, rootRef);
 

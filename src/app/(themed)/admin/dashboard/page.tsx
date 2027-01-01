@@ -7,7 +7,6 @@ import { useJumuahTimes } from '@/app/hooks/useJumuahTimes'
 import { subscribeSlideshowSettings, isSlideshowWindowActive, normalizeDailyTimeValue, type SlideshowSettings } from '@/lib/firebase/slideshowSettings'
 import { getTimetables, timetableSrc, type TimetableFile } from '@/lib/firebase/timetableStorage'
 import { formatGregorianDateForKey, formatIslamicDate, isRamadanPeriod } from '@/lib/islamicDate'
-import { getJumuahTime, isFriday } from '@/lib/jumuah'
 import { KIND_NAMES, messageReference, messageText } from '@/lib/messageRules'
 import { mosqueDateKey, mosqueMinutes } from '@/lib/mosqueClock'
 import { getJamaatRows, getNextPrayer, isInDowntimeWindow } from '@/lib/prayerTimeUtils'
@@ -32,11 +31,8 @@ export default function TodayPage() {
   const [unsavedDays, setUnsavedDays] = useState(0)
   useEffect(() => setUnsavedDays(Object.keys(readDraft()).length), [])
 
-  const rows = times ? getJamaatRows(times, false).map(row => ({ name: row.name, start: row.startTime, jamaat: row.jamaatTime })) : []
-  if (times) {
-    rows.splice(1, 0, { name: 'Sunrise', start: times.sunrise, jamaat: null })
-    if (isFriday(now)) rows[2] = { name: "Jumu'ah", start: times.dhuhrStart, jamaat: getJumuahTime(now, jumuahTimes) }
-  }
+  const rows = times ? getJamaatRows(times, false, jumuahTimes, now).map(row => ({ name: row.name, start: row.startTime, jamaat: row.jamaatTime })) : []
+  if (times) rows.splice(1, 0, { name: 'Sunrise', start: times.sunrise, jamaat: null })
 
   return (
     <main id="admin-main" tabIndex={-1} className="admin-main">

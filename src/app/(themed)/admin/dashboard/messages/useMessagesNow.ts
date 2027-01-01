@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import useValidMessages from '@/app/display/Components/Rotator/Conditions'
+import { useJumuahTimes } from '@/app/hooks/useJumuahTimes'
 import { useWeather } from '@/app/hooks/useWeather'
 import { subscribeMessages, type SavedMessage } from '@/lib/firebase/messages'
 import { isConditional, isShowable } from '@/lib/messageRules'
@@ -21,7 +22,7 @@ export function useMessagesNow(times: PrayerTimes | null) {
     console.error('Could not load the messages:', error)
     setFailed(true)
   }), [])
-  const matching = useValidMessages(messages ?? NONE, times, useWeather().weather?.condition ?? null) as SavedMessage[]
+  const matching = useValidMessages(messages ?? NONE, times, useWeather().weather?.condition ?? null, useJumuahTimes()) as SavedMessage[]
   return useMemo(() => {
     const due = matching.filter(isShowable)
     return { messages, failed, conditional: due.filter(isConditional), normal: due.filter(message => !isConditional(message)) }

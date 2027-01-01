@@ -9,6 +9,7 @@ import {
   useReducedMotion,
 } from 'motion/react'
 import { useEffect, useState, useMemo, useRef, memo } from 'react'
+import { getJamaatRows } from '@/lib/prayerTimeUtils'
 import { usePrayerTimesContext } from '../context/PrayerTimesContext'
 import { useDebugContext } from '../context/DebugContext'
 
@@ -35,7 +36,7 @@ const PhoneSilentIcon = () => (
 )
 
 const PrayerOverlay = memo(function PrayerOverlay() {
-  const { prayerTimes: rawTimes, isLoading } = usePrayerTimesContext()
+  const { prayerTimes: rawTimes, isLoading, jumuahTimes } = usePrayerTimesContext()
   const { prayerOverlayTestSignal } = useDebugContext()
   const reducedMotion = useReducedMotion()
 
@@ -90,14 +91,9 @@ const PrayerOverlay = memo(function PrayerOverlay() {
     if (!rawTimes) return null
 
     // A prayer with no jama'at time is skipped.
-    return [
-      { name: 'Fajr',    time: rawTimes.fajrJamaat },
-      { name: 'Dhuhr',   time: rawTimes.dhuhrJamaat },
-      { name: 'Asr',     time: rawTimes.asrJamaat },
-      { name: 'Maghrib', time: rawTimes.maghrib },
-      { name: 'Isha',    time: rawTimes.ishaJamaat },
-    ].flatMap(({ name, time }) => time ? [{ name, date: toDate(time) }] : []).sort((a, b) => a.date.getTime() - b.date.getTime())
-  }, [rawTimes])
+    return getJamaatRows(rawTimes, false, jumuahTimes)
+      .flatMap(({ name, jamaatTime }) => jamaatTime ? [{ name, date: toDate(jamaatTime) }] : []).sort((a, b) => a.date.getTime() - b.date.getTime())
+  }, [rawTimes, jumuahTimes])
 
   // Memoize next prayer and phase
   const { nextPrayer, phase, secsUntil } = useMemo(() => {

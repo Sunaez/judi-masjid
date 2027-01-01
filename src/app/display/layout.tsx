@@ -1,6 +1,6 @@
 import './display.css';
 import { ThemeProvider } from './ThemeProvider';
-import { PrayerTimesProvider } from './context/PrayerTimesContext';
+import DisplayPrayerTimesProvider from './context/DisplayPrayerTimesProvider';
 import { DebugProvider } from './context/DebugContext';
 import AutoReloadOnNewVersion from './Components/AutoReloadOnNewVersion';
 import DisplayBoundary from './Components/DisplayBoundary';
@@ -35,7 +35,7 @@ export default function DisplayLayout({
   const deploymentVersion = getDeploymentVersion();
 
   return (
-    <PrayerTimesProvider>
+    <DisplayPrayerTimesProvider>
       <DebugProvider>
         <main className={`public-theme display-root ${poppins.variable}`}>
           <AutoReloadOnNewVersion currentVersion={deploymentVersion} />
@@ -44,6 +44,6 @@ export default function DisplayLayout({
           <DisplayBoundary><ThemeProvider>{children}</ThemeProvider></DisplayBoundary>
         </main>
       </DebugProvider>
-    </PrayerTimesProvider>
+    </DisplayPrayerTimesProvider>
   );
 }

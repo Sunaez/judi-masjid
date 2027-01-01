@@ -87,10 +87,10 @@ export default function DateTimeWeather({
   const iconUrl = `https://openweathermap.org/img/wn/${iconCode}@4x.png`;
 
   // Format dates
-  const longDate = now.toLocaleDateString(undefined, { timeZone: MOSQUE_TIME_ZONE,
+  const longDate = now.toLocaleDateString('en-GB', { timeZone: MOSQUE_TIME_ZONE,
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
   });
-  const time = now.toLocaleTimeString(undefined, { timeZone: MOSQUE_TIME_ZONE,
+  const time = now.toLocaleTimeString('en-GB', { timeZone: MOSQUE_TIME_ZONE,
     hour: '2-digit', minute: '2-digit', second: '2-digit',
   });
   const hijri = new Intl.DateTimeFormat(ISLAMIC_CALENDAR_LOCALE, { timeZone: MOSQUE_TIME_ZONE,

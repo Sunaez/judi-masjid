@@ -162,8 +162,10 @@ export async function POST(request: NextRequest) {
             metadata,
           },
     }),
-    ...(paymentMethodTypes ? { payment_method_types: paymentMethodTypes } : {}),
-    ...(paymentMethodConfiguration
+    // Two ways to choose the same thing: an explicit list wins over a dashboard configuration.
+    ...(paymentMethodTypes
+      ? { payment_method_types: paymentMethodTypes }
+      : paymentMethodConfiguration
       ? { payment_method_configuration: paymentMethodConfiguration }
       : {}),
   }

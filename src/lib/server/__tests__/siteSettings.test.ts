@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { getTimetableSchedule } from '../activeTimetable'
-import { getJumuahTimes } from '../jumuahTimes'
+import { getEidPrayer, getJumuahTimes } from '../siteSettings'
 
 describe("server reads for Jumu'ah times and the timetables", () => {
   const originalEnv = { ...process.env }
@@ -24,6 +24,16 @@ describe("server reads for Jumu'ah times and the timetables", () => {
     await expect(getJumuahTimes()).resolves.toEqual({ winter: '13:00', summer: '13:45' })
     expect(fetchMock.mock.calls[0][0]).toMatch(/\/documents\/settings\/jumuah$/)
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ next: { tags: ['site-settings'] } })
+  })
+
+  it('reads settings/eidPrayer, and announces nothing when it is missing', async () => {
+    const eid = { enabled: true, name: 'Eid al-Fitr', date: '2027-03-10', time: '08:30', place: 'Summerfield Park' }
+    const fields = Object.fromEntries(Object.entries(eid).map(([key, value]) => [key, typeof value === 'boolean' ? { booleanValue: value } : { stringValue: value }]))
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ fields: { ...fields, updatedAt: { timestampValue: 'x' } } }) })
+    await expect(getEidPrayer()).resolves.toEqual(eid)
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/documents\/settings\/eidPrayer$/)
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 404 })
+    await expect(getEidPrayer()).resolves.toMatchObject({ enabled: false })
   })
 
   it("falls back to 12:45 / 13:30 when the document is missing or the read fails", async () => {

@@ -1,20 +1,17 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Al-Judi Masjid
 
-## Getting Started
+The website, the masjid's TV display (`/display`) and the admin (`/admin`) in one Next.js app, with
+prayer times, messages and settings in Firebase.
 
-First, run the development server:
+## Getting started
 
 ```bash
+npm install
+cp .env.example .env.local   # then fill in the values
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000. Before committing, run `npm test`, `npm run lint` and `npm run build`.
 
 ## Public appearance
 
@@ -80,21 +77,20 @@ each running instance; independently started server instances can each fetch
 weather. Random device intervals reduce simultaneous requests but are not a
 distributed lock across devices or server instances.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Slides on the display
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Admin > Settings > "Slides on the display" decides which slides take turns on the display, their order
+and how many of each. It is saved in `settings/slides` as an ordered list of `{ key, enabled }`, and the
+display follows within seconds. A slide with nothing to show, such as Taraweh outside Ramadan, is passed
+over; when no slide has anything to show, the Welcome slide is. To add a new kind of slide, add it to
+`src/lib/displaySlides.ts` and to `renderSlide` in `src/app/display/Components/Rotator/index.tsx`.
 
-## Learn More
+## Fridays and Eid
 
-To learn more about Next.js, take a look at the following resources:
+On Fridays the Jumu'ah time from Admin > Settings replaces Dhuhr's jama'at on the website and display,
+including for messages with a rule about Dhuhr. The Eid prayer's day, time and place are set in
+Admin > Settings > "Eid prayer" (`settings/eidPrayer`) once confirmed, never worked out from the calendar.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Deploying
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Vercel builds and publishes the site. Set the variables from `.env.example` in the Vercel project.

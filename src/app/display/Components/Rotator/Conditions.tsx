@@ -7,6 +7,7 @@ import { useEffect, useMemo, useReducer } from 'react';
 import type { MessageWithConditions } from './Messages';
 import type { ConditionData } from './types';
 import type { PrayerTimes } from '@/lib/normalizePrayerTimes';
+import { getJumuahTime, isFriday, type JumuahTimes } from '@/lib/jumuah';
 import { isMessageDue, londonDay, weatherMatches } from '@/lib/messageRules';
 
 /**
@@ -16,9 +17,10 @@ import { isMessageDue, londonDay, weatherMatches } from '@/lib/messageRules';
 export function useWeatherMessages(
   all: MessageWithConditions[],
   currentWeather: string | null,
-  prayerTimes: PrayerTimes | null = null
+  prayerTimes: PrayerTimes | null = null,
+  jumuahTimes?: JumuahTimes
 ) {
-  const eligible = useValidMessages(all, prayerTimes, currentWeather);
+  const eligible = useValidMessages(all, prayerTimes, currentWeather, jumuahTimes);
   return useMemo(() => {
     if (!currentWeather) return [];
 
@@ -37,7 +39,8 @@ export function useWeatherMessages(
 export default function useValidMessages(
   all: MessageWithConditions[],
   prayerTimes: PrayerTimes | null,
-  currentWeather: string | null
+  currentWeather: string | null,
+  jumuahTimes?: JumuahTimes
 ) {
   const [, refreshClock] = useReducer((value: number) => value + 1, 0);
   useEffect(() => {
@@ -65,8 +68,9 @@ export default function useValidMessages(
   const minute = mosqueMinutes(now);
   const weekday = now.toLocaleDateString('en-GB', { weekday: 'long', timeZone: MOSQUE_TIME_ZONE });
   const today = londonDay(now);
+  const jumuahTime = jumuahTimes && isFriday(now) ? getJumuahTime(now, jumuahTimes) : null;
   return useMemo(
-    () => all.filter(message => isMessageDue(message, { minute, weekday, today, prayerTimes, weather: currentWeather })),
-    [all, prayerTimes, currentWeather, minute, weekday, today]
+    () => all.filter(message => isMessageDue(message, { minute, weekday, today, prayerTimes, jumuahTime, weather: currentWeather })),
+    [all, prayerTimes, jumuahTime, currentWeather, minute, weekday, today]
   );
 }
