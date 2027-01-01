@@ -15,15 +15,6 @@ export class AdminAccessError extends Error {
 /** The account already found on the admin list, so moving between admin pages doesn't ask again. */
 let confirmedUid: string | null = null;
 
-/** Reads the account's own entry in `admins`. Firebase is loaded on demand: most callers only need the types. */
-async function isOnAdminList(uid: string): Promise<boolean> {
-  const [{ doc, getDocFromServer }, { db }] = await Promise.all([
-    import('firebase/firestore'),
-    import('./firebase'),
-  ]);
-  return (await getDocFromServer(doc(db, 'admins', uid))).exists();
-}
-
 /**
  * Resolves only for an account listed in `admins` (see firestore.rules, which is what actually
  * protects the data). Throws ADMIN_NOT_LISTED when the account isn't on the list, and
@@ -43,7 +34,8 @@ export async function ensureAdminAccess(
 
   let isListed: boolean;
   try {
-    isListed = await isOnAdminList(user.uid);
+    // Loaded on demand: most importers only need the error type.
+    isListed = await (await import('./firebase/adminList')).isOnAdminList(user.uid);
   } catch (error) {
     console.error('Could not read the admin list:', error);
     throw new AdminAccessError(
