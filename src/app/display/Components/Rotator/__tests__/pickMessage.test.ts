@@ -8,7 +8,7 @@ function play(ids: string, count: number, start = NO_TURNS) {
   const shown = Array.from({ length: count }, () => {
     const next = pickMessage([...ids].map(message), turns)
     turns = next.turns
-    return next.choice.id
+    return next.choice?.id
   })
   return { shown: shown.join(''), turns }
 }
@@ -46,6 +46,11 @@ it('carries on with the normal order after the conditions end', () => {
   const before = play('1234', 2)
   const during = play('A1234', 6, before.turns)
   expect(play('1234', 4, during.turns).shown).toBe('3412')
+})
+
+it('starts a new round after a time with nothing to show', () => {
+  const gap = play('', 1, play('A', 1).turns)
+  expect(play('A1', 2, gap.turns).shown).toBe('A1')
 })
 
 it('keeps the order when messages are added or removed', () => {

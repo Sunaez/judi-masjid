@@ -14,12 +14,15 @@ export interface Turns {
 export const NO_TURNS: Turns = { round: [], pass: [], lastNormal: '' };
 
 /**
- * The message for the next turn, out of `choices`, which are all due and not empty. Whether it is an
+ * The message for the next turn, out of `choices`, which are all due. Whether it is an
  * announcement, a verse or a hadith makes no difference.
  * - No conditional message due: the normal ones go one after the other, then start again.
+ * - Nothing due: no choice, and the conditional ones start a new round when they are due again.
  * - Otherwise: every conditional one once, then one normal one at random, then the same again.
  */
-export function pickMessage<T extends { id: string; conditions: ConditionData[] }>(choices: T[], turns: Turns): { choice: T; turns: Turns } {
+export function pickMessage<T extends { id: string; conditions: ConditionData[] }>(choices: T[], turns: Turns): { choice: T | undefined; turns: Turns } {
+  if (choices.length === 0) return { choice: undefined, turns: { ...turns, round: [] } };
+
   const conditional = choices.filter(isConditional);
   const normal = choices.filter(choice => !isConditional(choice));
 
