@@ -1,16 +1,19 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { useDueMessages } from '@/app/display/Components/Rotator/Conditions'
+import useValidMessages from '@/app/display/Components/Rotator/Conditions'
 import { useWeather } from '@/app/hooks/useWeather'
 import { subscribeMessages, type SavedMessage } from '@/lib/firebase/messages'
-import { conditionalFirst, isShowable } from '@/lib/messageRules'
+import { isConditional, isShowable } from '@/lib/messageRules'
 import type { PrayerTimes } from '@/lib/normalizePrayerTimes'
 import { recoveringSubscription } from '@/lib/recoveringSubscription'
 
 const NONE: SavedMessage[] = []
 
-/** Every message, and which the display would pick from at this minute, by the display's own checks. */
+/**
+ * Every message, and which the display picks from at this minute, by the display's own checks.
+ * `conditional` are due because of a rule; `normal` have none.
+ */
 export function useMessagesNow(times: PrayerTimes | null) {
   const [messages, setMessages] = useState<SavedMessage[] | null>(null)
   const [failed, setFailed] = useState(false)
@@ -18,10 +21,9 @@ export function useMessagesNow(times: PrayerTimes | null) {
     console.error('Could not load the messages:', error)
     setFailed(true)
   }), [])
-  const matching = useDueMessages(messages ?? NONE, times, useWeather().weather?.condition ?? null) as SavedMessage[]
+  const matching = useValidMessages(messages ?? NONE, times, useWeather().weather?.condition ?? null) as SavedMessage[]
   return useMemo(() => {
     const due = matching.filter(isShowable)
-    const showing = conditionalFirst(due)
-    return { messages, failed, showing, paused: due.filter(message => !showing.includes(message)) }
+    return { messages, failed, conditional: due.filter(isConditional), normal: due.filter(message => !isConditional(message)) }
   }, [messages, failed, matching])
 }

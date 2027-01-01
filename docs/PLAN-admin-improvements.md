@@ -213,11 +213,12 @@ Display faults found and fixed on the way:
 - The verse or hadith reference was too small to read, and gave the surah's number instead of its name.
 - A message could be swapped for another halfway through its turn, and with none to show the screen said "Loading…".
 
-Announcements get every other message turn on the display, going in order if there are several. Verses and hadith are picked at
-random for the turns between.
+The display shows one message each time round its screens. Announcements, verses and hadith are all treated the same:
 
-While a message with a day, time, prayer or weather rule is due, only messages with such a rule show; the rest are paused. First
-and last days on their own don't count as a rule for this.
+- With no day, time, prayer or weather rule matching, the messages without a rule go one after the other, then start again.
+- While any message with a rule is due, every one of those shows once, then one random message without a rule, then the same again.
+
+First and last days on their own don't count as a rule for this.
 
 ## Order
 

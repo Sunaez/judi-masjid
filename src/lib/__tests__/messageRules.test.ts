@@ -1,5 +1,5 @@
 import type { ConditionData, MessageData } from '@/app/display/Components/Rotator/types'
-import { conditionalFirst, describeRules, groupPrayers, isMessageActive, isMessageDue, isShowable, londonDay, messageReference, rulesSentence, weatherMatches, type Moment } from '../messageRules'
+import { describeRules, groupPrayers, isConditional, isMessageActive, isMessageDue, isShowable, londonDay, messageReference, rulesSentence, weatherMatches, type Moment } from '../messageRules'
 
 const today = '2027-01-29' // a Friday
 const moment: Moment = {
@@ -37,16 +37,16 @@ describe('when a message shows', () => {
       { type: 'weather', entries: [{ weather: 'Cloudy' }] },
     ]
     const all = message({}, ...rules), always = message()
-    const showingAt = (now: Moment) => conditionalFirst([all, always].filter(item => isMessageDue(item, now)))
-    it('shows when all four are true, and pauses the rest', () => {
-      expect(showingAt(moment)).toEqual([all])
+    const showingAt = (now: Moment) => [all, always].filter(item => isMessageDue(item, now))
+    it('shows when all four are true, alongside the rest', () => {
+      expect(showingAt(moment)).toEqual([all, always])
     })
     it.each<[string, Partial<Moment>]>([
       ['day', { weekday: 'Thursday' }],
       ['time', { minute: 12 * 60 + 59, prayerTimes: { ...moment.prayerTimes!, dhuhrJamaat: '12:55' } }],
       ['prayer', { minute: 13 * 60 + 30 }],
       ['weather', { weather: 'Rain' }],
-    ])('stays off, and pauses nothing, when only the %s is wrong', (_, change) => {
+    ])('stays off when only the %s is wrong', (_, change) => {
       expect(showingAt({ ...moment, ...change })).toEqual([always])
     })
   })
@@ -62,16 +62,10 @@ describe('when a message shows', () => {
   })
 })
 
-describe('while a conditional message is due', () => {
-  const always = message(), dated = message({ endDate: '2027-02-13' }), everyDay = message({}, { type: 'day', entries: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] })
-  const onFriday = message({}, friday), cloudy = message({}, { type: 'weather', entries: [{ weather: 'Cloudy' }] })
-  it('shows only the conditional ones, all of them', () => {
-    expect(conditionalFirst([always, onFriday, dated, cloudy])).toEqual([onFriday, cloudy])
-  })
-  it('shows everything when none is, and does not count dates or every day as a condition', () => {
-    expect(conditionalFirst([always, { ...message({}, { type: 'normal' }) }, dated, everyDay])).toHaveLength(4)
-    expect(conditionalFirst([])).toEqual([])
-  })
+it('counts a rule as a condition, but not dates or every day', () => {
+  const everyDay: ConditionData = { type: 'day', entries: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] }
+  expect([message({}, friday), message({}, { type: 'weather', entries: [{ weather: 'Cloudy' }] })].map(isConditional)).toEqual([true, true])
+  expect([message(), message({}, { type: 'normal' }), message({ endDate: '2027-02-13' }), message({}, everyDay)].map(isConditional)).toEqual([false, false, false, false])
 })
 
 it('knows the names the weather service uses', () => {

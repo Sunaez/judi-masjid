@@ -7,7 +7,7 @@ import { useEffect, useMemo, useReducer } from 'react';
 import type { MessageWithConditions } from './Messages';
 import type { ConditionData } from './types';
 import type { PrayerTimes } from '@/lib/normalizePrayerTimes';
-import { conditionalFirst, isMessageDue, londonDay, weatherMatches } from '@/lib/messageRules';
+import { isMessageDue, londonDay, weatherMatches } from '@/lib/messageRules';
 
 /**
  * Returns messages that have a weather condition matching the current weather.
@@ -33,18 +33,8 @@ export function useWeatherMessages(
   }, [eligible, currentWeather]);
 }
 
-/** What the message slot may show now: while a conditional message is due, only the conditional ones. */
-export default function useValidMessages(
-  all: MessageWithConditions[],
-  prayerTimes: PrayerTimes | null,
-  currentWeather: string | null
-) {
-  const due = useDueMessages(all, prayerTimes, currentWeather);
-  return useMemo(() => conditionalFirst(due), [due]);
-}
-
 /** Every message whose own rules match now, checked again each minute. */
-export function useDueMessages(
+export default function useValidMessages(
   all: MessageWithConditions[],
   prayerTimes: PrayerTimes | null,
   currentWeather: string | null

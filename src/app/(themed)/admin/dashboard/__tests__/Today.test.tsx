@@ -51,11 +51,11 @@ it("shows today's times, the next prayer, the live timetable and the messages", 
   expect(card('Timetable on the website').getByText('Next: February 2027 timetable, from 1 February')).toBeInTheDocument()
 })
 
-it("shows Jumu'ah and only the Friday message on a Friday", async () => {
+it("shows Jumu'ah and the Friday message first on a Friday", async () => {
   await open('2027-01-08T11:00:00Z')
   expect(card('Prayer times').getByRole('row', { name: /Jumu'ah/ })).toHaveTextContent("Jumu'ahNext12:1112:45")
-  expect(card('On the TV now').getAllByRole('listitem').map(item => item.textContent)).toEqual(['Announcement Friday only'])
-  expect(card('On the TV now').getByText(/1 without a rule paused/)).toBeInTheDocument()
+  expect(card('On the TV now').getAllByRole('listitem').map(item => item.textContent)).toEqual(['Announcement Friday only', 'Announcement Always here'])
+  expect(card('On the TV now').getByText(/1 with a rule, then a random one of the 1 without/)).toBeInTheDocument()
 })
 
 it('says when the TV shows the slideshow or the night screen instead of messages', async () => {
