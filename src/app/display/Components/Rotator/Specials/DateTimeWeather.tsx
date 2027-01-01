@@ -100,7 +100,7 @@ export default function DateTimeWeather({
   return (
     <div
       ref={rootRef}
-      className="w-full h-full grid grid-cols-1 md:grid-cols-2 gap-16 p-10"
+      className="w-full h-full grid grid-cols-2 gap-16 p-10"
       style={{ color: 'var(--text-color)' }}
     >
       {/* Left: Date & Time */}

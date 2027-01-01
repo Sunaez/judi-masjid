@@ -36,12 +36,12 @@ describe("Display Welcome Jumu'ah time", () => {
   it('shows the winter time in December', () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-12-20T12:00:00Z'))
     render(<Welcome displayDuration={20000} />)
-    expect(screen.getByText(/Jummah time is at/)).toHaveTextContent('12:45')
+    expect(screen.getByText(/Jumu'ah is at/)).toHaveTextContent('12:45')
   })
 
   it('shows the summer time in July', () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-07-14T12:00:00Z'))
     render(<Welcome displayDuration={20000} />)
-    expect(screen.getByText(/Jummah time is at/)).toHaveTextContent('13:30')
+    expect(screen.getByText(/Jumu'ah is at/)).toHaveTextContent('13:30')
   })
 })

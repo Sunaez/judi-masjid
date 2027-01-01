@@ -13,7 +13,9 @@
   --surface-raised: #ffffff;
   --surface-glass: rgba(249, 253, 251, .9);
   --surface-soft: #e6f2eb;
-  --border-color: #a9cbbe;
+  --border-color: #86b09f;
+  /* Edges of things you type in or press: 3:1 or more against every surface (WCAG 1.4.11). */
+  --field-border: #64907f;
   --highlight: rgba(255, 255, 255, .85);
   --button-fill: linear-gradient(180deg, #358a6d 0%, #14694f 52%, #0d5944 100%);
   --button-text: #ffffff;
@@ -66,6 +68,7 @@ html.dark .public-theme {
   --surface-glass: rgba(46, 37, 31, .95);
   --surface-soft: #3e3025;
   --border-color: #735a45;
+  --field-border: #947559;
   --highlight: rgba(255, 220, 171, .1);
   --button-fill: linear-gradient(180deg, #f0ca94 0%, #dfac68 52%, #d29a55 100%);
   --button-text: #302116;
@@ -108,7 +111,7 @@ html.dark .public-theme {
 .public-theme .aero-button-secondary { background: transparent; color: var(--accent-color); border-color: color-mix(in srgb, var(--accent-color) 45%, var(--border-color)); box-shadow: none; }
 .public-theme .aero-button-secondary:hover { background: var(--surface-soft); box-shadow: none; }
 .public-theme .eyebrow { color: var(--text-muted); font-size: .75rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
-@media (prefers-contrast: more) { .public-theme { --border-color: var(--text-muted); --surface-glass: var(--surface); } }
+@media (prefers-contrast: more) { .public-theme { --border-color: var(--text-muted); --field-border: var(--text-muted); --surface-glass: var(--surface); } }
 @media (prefers-reduced-transparency: reduce) {
   .public-theme { --surface-glass: var(--surface); }
   .public-theme * { backdrop-filter: none !important; }

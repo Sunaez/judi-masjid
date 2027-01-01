@@ -63,6 +63,18 @@ describe('Display PrayerTimeline Ramadan extension', () => {
     expect(screen.getByText('21:30')).toBeInTheDocument()
   })
 
+  it('lists the day as a table on a screen turned on its side, with the next time marked', () => {
+    mockIsRamadan = true
+    render(<PrayerTimeline asTable />)
+
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(rows.map(row => row.textContent)).toEqual([
+      'Fajr05:0005:30', 'Sunrise06:45', 'Dhuhr12:1513:00', 'Asr15:3016:15', 'Maghrib18:2018:20', 'Isha20:0021:10', 'Taraweh21:3021:30',
+    ])
+    expect(rows.filter(row => row.hasAttribute('data-next')).map(row => row.textContent)).toEqual(['Dhuhr12:1513:00'])
+    expect(screen.getByText(/Time until/)).toHaveTextContent('Time until Dhuhr')
+  })
+
   it('uses short prayer names on the timeline', () => {
     render(<PrayerTimeline />)
 

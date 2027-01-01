@@ -11,6 +11,7 @@ import PostPrayerTableOverlay from './Components/PostPrayerTableOverlay';
 import DowntimeDisplay from './Components/DowntimeDisplay';
 import SlideshowOverlay from './Components/SlideshowOverlay';
 import IslamicBackdrop from './Components/IslamicBackdrop';
+import PortraitHeader from './Components/PortraitHeader';
 import DisplayBoundary from './Components/DisplayBoundary';
 import { usePrayerTimesContext } from './context/PrayerTimesContext';
 import { useDebugContext } from './context/DebugContext';
@@ -19,10 +20,14 @@ import { isSlideshowWindowActive } from '@/lib/firebase/slideshowSettings';
 
 // Transition duration in seconds
 const TRANSITION_DURATION = 1.2;
-const DISPLAY_BASE_WIDTH = 1920;
-const DISPLAY_BASE_HEIGHT = 1080;
-const ROTATOR_SECTION_HEIGHT_PERCENT = 65;
-const TIMELINE_SECTION_HEIGHT_PERCENT = 35;
+/**
+ * The display is drawn on a stage of a fixed size, which is then scaled to fit the screen. A screen
+ * turned on its side gets a taller stage: a clock and today's table, with the slides in between.
+ */
+const LANDSCAPE = { width: 1920, height: 1080, rotatorHeight: 702, timelineHeight: 378 };
+const PORTRAIT = { width: 1080, height: 1920, rotatorHeight: 720, timelineHeight: 960 };
+/** Slides are made for a wide screen, so in portrait they are drawn larger and shrunk to fit. */
+const PORTRAIT_SLIDE_SCALE = 0.72;
 
 function DisplayContent() {
   const { isLoading, isConnectionFailed, isDowntime: contextDowntime } = usePrayerTimesContext();
@@ -30,8 +35,8 @@ function DisplayContent() {
   const slideshowSettings = useSlideshowSettings();
   const [slideshowNow, setSlideshowNow] = useState(() => new Date());
   const [viewport, setViewport] = useState(() => ({
-    width: DISPLAY_BASE_WIDTH,
-    height: DISPLAY_BASE_HEIGHT,
+    width: LANDSCAPE.width,
+    height: LANDSCAPE.height,
   }));
 
   // Use automatic time-based detection, but allow debug override when active
@@ -182,12 +187,14 @@ function DisplayContent() {
     );
   }
 
+  const isPortrait = viewport.height > viewport.width;
+  const stage = isPortrait ? PORTRAIT : LANDSCAPE;
   const scale = Math.min(
-    viewport.width / DISPLAY_BASE_WIDTH,
-    viewport.height / DISPLAY_BASE_HEIGHT
+    viewport.width / stage.width,
+    viewport.height / stage.height
   );
-  const stageWidth = DISPLAY_BASE_WIDTH * scale;
-  const stageHeight = DISPLAY_BASE_HEIGHT * scale;
+  const stageWidth = stage.width * scale;
+  const stageHeight = stage.height * scale;
 
   // Determine what to render based on current display mode and transition state
   const showNormal = displayMode === 'normal' || !isDowntime;
@@ -205,10 +212,11 @@ function DisplayContent() {
         }}
       >
         <div
-          className="origin-top-left"
+          className="display-stage origin-top-left"
+          data-layout={isPortrait ? 'portrait' : 'landscape'}
           style={{
-            width: DISPLAY_BASE_WIDTH,
-            height: DISPLAY_BASE_HEIGHT,
+            width: stage.width,
+            height: stage.height,
             transform: `scale(${scale})`,
           }}
         >
@@ -223,24 +231,34 @@ function DisplayContent() {
               }}
             >
               <IslamicBackdrop />
+              {isPortrait && <PortraitHeader />}
               <div
                 className="display-rotator-section relative w-full flex-none overflow-hidden"
                 style={{
-                  height: `${ROTATOR_SECTION_HEIGHT_PERCENT}%`,
+                  height: stage.rotatorHeight,
                   background: 'var(--display-rotator-surface)',
                 }}
               >
-                <DisplayBoundary><Rotator /></DisplayBoundary>
+                <div
+                  className="h-full w-full origin-top-left"
+                  style={isPortrait ? {
+                    width: stage.width / PORTRAIT_SLIDE_SCALE,
+                    height: stage.rotatorHeight / PORTRAIT_SLIDE_SCALE,
+                    transform: `scale(${PORTRAIT_SLIDE_SCALE})`,
+                  } : undefined}
+                >
+                  <DisplayBoundary><Rotator /></DisplayBoundary>
+                </div>
               </div>
 
               <div
                 className="display-timeline-section w-full flex-none overflow-hidden"
                 style={{
-                  height: `${TIMELINE_SECTION_HEIGHT_PERCENT}%`,
+                  height: stage.timelineHeight,
                   background: 'var(--display-timeline-surface)',
                 }}
               >
-                <PrayerTimeline connectionFailed={isConnectionFailed} />
+                <PrayerTimeline connectionFailed={isConnectionFailed} asTable={isPortrait} />
               </div>
 
               <div className="pointer-events-none absolute inset-0 z-20 h-full w-full">

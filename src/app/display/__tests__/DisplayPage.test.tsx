@@ -1,6 +1,6 @@
 // src/app/display/__tests__/DisplayPage.test.tsx
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 
 // Mock all complex components
 jest.mock('../Components/Rotator', () => ({
@@ -10,7 +10,7 @@ jest.mock('../Components/Rotator', () => ({
 
 jest.mock('../Components/PrayerTimeline', () => ({
   __esModule: true,
-  default: () => <div data-testid="prayer-timeline">Prayer Timeline Component</div>,
+  default: ({ asTable }: { asTable: boolean }) => <div data-testid="prayer-timeline" data-table={asTable}>Prayer Timeline Component</div>,
 }));
 
 jest.mock('../Components/AthanOverlay', () => ({ __esModule: true, default: () => <div data-testid="athan-overlay" /> }));
@@ -136,6 +136,26 @@ describe('Display Page', () => {
       await screen.findByTestId('rotator');
       expect(screen.queryByTestId('downtime-display')).not.toBeInTheDocument();
     });
+  });
+
+  it('switches to the tall layout when the screen is turned on its side, and back', () => {
+    const turn = (width: number, height: number) => act(() => {
+      Object.assign(window, { innerWidth: width, innerHeight: height });
+      window.dispatchEvent(new Event('resize'));
+    });
+    const stage = () => document.querySelector('.display-stage');
+    render(<Display />);
+
+    turn(1080, 1920);
+    expect(stage()).toHaveAttribute('data-layout', 'portrait');
+    expect(stage()).toHaveStyle({ width: '1080px', height: '1920px', transform: 'scale(1)' });
+    expect(screen.getByTestId('prayer-timeline')).toHaveAttribute('data-table', 'true');
+    expect(screen.getByRole('banner')).toHaveTextContent('Al-Judi Masjid');
+
+    turn(1920, 1080);
+    expect(stage()).toHaveAttribute('data-layout', 'landscape');
+    expect(screen.getByTestId('prayer-timeline')).toHaveAttribute('data-table', 'false');
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument();
   });
 
   describe('Downtime Mode', () => {

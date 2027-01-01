@@ -102,6 +102,10 @@ display follows within seconds. A slide with nothing to show, such as Taraweh ou
 over; when no slide has anything to show, the Welcome slide is. To add a new kind of slide, add it to
 `src/lib/displaySlides.ts` and to `renderSlide` in `src/app/display/Components/Rotator/index.tsx`.
 
+A screen turned on its side (taller than it is wide) gets its own layout by itself: a clock, the slides,
+and the day's times as a table. The feedback slide's QR code is `public/feedback-form-qr.svg`; if the
+form's address in `src/lib/site.ts` changes, make a new code for it.
+
 ## Fridays and Eid
 
 On Fridays the Jumu'ah time from Admin > Settings replaces Dhuhr's jama'at on the website and display,

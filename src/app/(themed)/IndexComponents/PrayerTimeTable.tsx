@@ -105,15 +105,17 @@ export default function PrayerTimesTable({
 
   const rows: Row[] = useMemo(() => {
     if (!prayerTimes || !day) return []
+    // Jumu'ah takes Dhuhr's place on Fridays. On other days the coming Friday's time is at the end.
     return [
       { name: 'Fajr', start: prayerTimes.fajrStart, jamaat: prayerTimes.fajrJamaat, Icon: Sunrise },
       { name: 'Sunrise', start: prayerTimes.sunrise, jamaat: '', Icon: Sun },
-      { name: 'Dhuhr', start: prayerTimes.dhuhrStart, jamaat: prayerTimes.dhuhrJamaat, Icon: Sun },
+      day.isFriday
+        ? { name: "Jumu'ah", start: prayerTimes.dhuhrStart, jamaat: day.jumuah, Icon: Users, note: 'Today' }
+        : { name: 'Dhuhr', start: prayerTimes.dhuhrStart, jamaat: prayerTimes.dhuhrJamaat, Icon: Sun },
       { name: 'Asr', start: prayerTimes.asrStart, jamaat: prayerTimes.asrJamaat, Icon: CloudSun },
       { name: 'Maghrib', start: prayerTimes.maghrib, jamaat: prayerTimes.maghrib, Icon: Sunset },
       { name: 'Isha', start: prayerTimes.ishaStart, jamaat: prayerTimes.ishaJamaat, Icon: Moon },
-      // Every Friday, in place of Dhuhr. Shows the coming Friday's time on other days.
-      { name: "Jumu'ah", start: day.isFriday ? prayerTimes.dhuhrStart : '', jamaat: day.jumuah, Icon: Users, note: day.isFriday ? 'Today' : 'Fridays' },
+      ...(day.isFriday ? [] : [{ name: "Jumu'ah", start: '', jamaat: day.jumuah, Icon: Users, note: 'Fridays' }]),
     ]
   }, [prayerTimes, day])
 
@@ -208,8 +210,7 @@ export default function PrayerTimesTable({
             const isNext = nextPrayer === name
             const className = [
               name === 'Sunrise' && 'prayer-row-muted',
-              name === "Jumu'ah" && 'prayer-row-jumuah',
-              name === "Jumu'ah" && day.isFriday && 'prayer-row-friday',
+              name === "Jumu'ah" && (day.isFriday ? 'prayer-row-friday' : 'prayer-row-jumuah'),
               isNext && 'prayer-row-next',
             ].filter(Boolean).join(' ') || undefined
             return (

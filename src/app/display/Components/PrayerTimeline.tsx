@@ -70,9 +70,11 @@ function buildEvents(prayerTimes: NonNullable<ReturnType<typeof usePrayerTimesCo
 
 interface PrayerTimelineProps {
   connectionFailed?: boolean
+  /** For a screen turned on its side: a table of the day instead of the timeline. */
+  asTable?: boolean
 }
 
-const PrayerTimeline = memo(function PrayerTimeline({ connectionFailed }: PrayerTimelineProps) {
+const PrayerTimeline = memo(function PrayerTimeline({ connectionFailed, asTable = false }: PrayerTimelineProps) {
   const { prayerTimes, isLoading, isRamadan, isDayMissing, jumuahTimes } = usePrayerTimesContext()
   const { ramadanPreviewActive } = useDebugContext()
   const includeTaraweh = isRamadan || ramadanPreviewActive
@@ -185,6 +187,12 @@ const PrayerTimeline = memo(function PrayerTimeline({ connectionFailed }: Prayer
     [events, now]
   )
 
+  // The same rows as the timeline, with the time each prayer starts.
+  const startTimes = useMemo(
+    () => new Map(prayerTimes ? getJamaatRows(prayerTimes, includeTaraweh, jumuahTimes).map(row => [row.name, row.startTime]) : []),
+    [prayerTimes, includeTaraweh, jumuahTimes]
+  )
+
   const passedPct = useMemo(() => {
     if (!range) return 0
     const totalMs = range.end.getTime() - range.start.getTime() || 1
@@ -222,6 +230,36 @@ const PrayerTimeline = memo(function PrayerTimeline({ connectionFailed }: Prayer
     return (
       <div className="flex h-full w-full items-center justify-center text-xl">
         Loading prayer timeline...
+      </div>
+    )
+  }
+
+  if (asTable) {
+    return (
+      <div className="portrait-times">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Prayer</th>
+              <th scope="col">Starts</th>
+              <th scope="col">Jama&apos;at</th>
+            </tr>
+          </thead>
+          <tbody>
+            {events.map(event => (
+              <tr key={event.name} data-next={event === nextEvent || undefined} data-sunrise={event.type === 'sunrise' || undefined}>
+                <th scope="row">{event.name}</th>
+                {event.type === 'sunrise' ? <td colSpan={2}>{event.timeString}</td> : (
+                  <>
+                    <td>{startTimes.get(event.name) ?? '—'}</td>
+                    <td>{event.timeString}</td>
+                  </>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {nextEvent && <TimeUntil eventName={nextEvent.name} eventTime={nextEvent.time} />}
       </div>
     )
   }
