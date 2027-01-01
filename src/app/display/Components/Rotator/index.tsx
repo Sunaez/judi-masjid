@@ -195,6 +195,7 @@ export default function Rotator() {
     }
     const [choices, setChoice] = slot.type === 'message' ? [valid, setCurrentMessage] : [weatherMessages, setCurrentWeatherMessage];
     if (choices.length === 0) {
+      if (slot.type === 'message') turnsRef.current = pickMessage(choices, turnsRef.current).turns;
       setIndex(i => (i + 1) % slots.length);
       return;
     }

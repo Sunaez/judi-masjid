@@ -79,7 +79,8 @@ export default function TodayPage() {
 
 /** What the masjid TV is showing, worked out the way the TV does it. */
 function DisplayCard({ now, times }: { now: Date; times: ReturnType<typeof useTodaysTimes>['times'] }) {
-  const { messages, failed, showing, paused } = useMessagesNow(times)
+  const { messages, failed, conditional, normal } = useMessagesNow(times)
+  const showing = [...conditional, ...normal]
   const [slideshow, setSlideshow] = useState<SlideshowSettings | null>(null)
   useEffect(() => recoveringSubscription<SlideshowSettings>(subscribeSlideshowSettings, setSlideshow, error => console.error('Could not load the slideshow settings:', error)), [])
 
@@ -95,7 +96,7 @@ function DisplayCard({ now, times }: { now: Date; times: ReturnType<typeof useTo
         : showing.length === 0 ? <p className="today-note">No messages, only the prayer times.</p>
         : (
           <>
-            <p className="today-note">{showing.length === 1 ? 'One message' : `${showing.length} messages, in turn`}{paused.length > 0 && `. ${paused.length} without a rule paused for now`}</p>
+            <p className="today-note">{showing.length === 1 ? 'One message' : conditional.length === 0 || normal.length === 0 ? `${showing.length} messages, in turn` : `${conditional.length} with a rule, then a random one of the ${normal.length} without`}</p>
             <ul className="today-messages">
               {showing.slice(0, MESSAGES_LISTED).map(message => {
                 const { arabic, english } = messageText(message)

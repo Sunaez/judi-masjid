@@ -16,12 +16,12 @@ import Switch from './Switch'
 import TvPreview from './TvPreview'
 import { useMessagesNow } from './useMessagesNow'
 
-type Status = 'now' | 'paused' | 'scheduled' | 'off' | 'ended' | 'broken'
-const STATUS_NAMES: Record<Status, string> = { now: 'Showing now', paused: 'Paused for now', scheduled: 'Scheduled', off: 'Off', ended: 'Ended', broken: 'Can’t be shown: edit and save it' }
+type Status = 'now' | 'scheduled' | 'off' | 'ended' | 'broken'
+const STATUS_NAMES: Record<Status, string> = { now: 'Showing now', scheduled: 'Scheduled', off: 'Off', ended: 'Ended', broken: 'Can’t be shown: edit and save it' }
 const FILTERS: { name: string; statuses: Status[] | null }[] = [
   { name: 'All', statuses: null },
   { name: 'Showing now', statuses: ['now'] },
-  { name: 'Scheduled', statuses: ['scheduled', 'paused'] },
+  { name: 'Scheduled', statuses: ['scheduled'] },
   { name: 'Off', statuses: ['off', 'ended', 'broken'] },
 ]
 /** Plain letters only, so "quran", "Qur’an" and "al-kahf", "Al Kahf" find each other. */
@@ -41,15 +41,14 @@ export default function MessagesPage() {
   }, [])
 
   const now = useNow()
-  const { messages, failed, showing, paused } = useMessagesNow(useTodaysTimes(now).times)
+  const { messages, failed, conditional, normal } = useMessagesNow(useTodaysTimes(now).times)
   const today = londonDay(now)
   const rows = useMemo(() => {
     return (messages ?? []).map(message => {
       const status: Status = !isShowable(message) ? 'broken'
         : message.enabled === false ? 'off'
         : message.endDate && message.endDate < today ? 'ended'
-        : showing.includes(message) ? 'now'
-        : paused.includes(message) ? 'paused' : 'scheduled'
+        : conditional.includes(message) || normal.includes(message) ? 'now' : 'scheduled'
       const { arabic, english: original } = messageText(message)
       const english = message.sourceType === 'quran' ? tidyVerseText(original) : original
       const kind = KIND_NAMES[message.sourceType] ?? 'Message'
@@ -57,7 +56,7 @@ export default function MessagesPage() {
       const rule = status === 'broken' ? '' : describeRules(message, today)
       return { message, status, kind, reference, rule, text: (english || arabic).replace(/\s+/g, ' '), name: reference || (english || arabic).slice(0, 60) || kind, words: searchable([kind, reference, rule, english, arabic].join(' ')) }
     })
-  }, [messages, showing, paused, today])
+  }, [messages, conditional, normal, today])
 
   const wanted = searchable(search)
   const found = rows.filter(({ words }) => words.includes(wanted))
@@ -104,7 +103,7 @@ export default function MessagesPage() {
             ))}
           </div>
         </div>
-        {paused.length > 0 && <p className="message-paused" role="status">A message with a rule is showing, so the {paused.length} without one {paused.length === 1 ? 'is' : 'are'} paused until it finishes.</p>}
+        {conditional.length > 0 && normal.length > 0 && <p className="message-turns" role="status">{conditional.length === 1 ? 'A message with a rule is' : `${conditional.length} messages with a rule are`} showing now, so {conditional.length === 1 ? 'it shows' : 'they each show'} once, then one random message without a rule, then again.</p>}
         {failed && <p role="alert" className="message-problems">The messages could not be loaded. Trying again by itself.</p>}
         {!messages && !failed && <div className="admin-loading" role="status">Loading messages…</div>}
         {messages && shown.length === 0 && (

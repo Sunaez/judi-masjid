@@ -89,7 +89,7 @@ export default function WhenFields({ draft, onChange }: { draft: MessageDraft; o
           <div><RuleFields rule={rule} onChange={next => onChange({ rules: rules.map((item, i) => (i === index ? next : item)) })} /></div>
         </div>
       ))}
-      {rules.length > 0 && <p className="message-hint">{rules.length > 1 && <><strong>All {rules.length} must be true at the same time for it to show.</strong> </>}While it shows, messages without a rule are paused.</p>}
+      {rules.length > 0 && <p className="message-hint">{rules.length > 1 && <><strong>All {rules.length} must be true at the same time for it to show.</strong> </>}While it applies, it shows more often than messages without a rule.</p>}
       <div className="message-rule">
         <h3>Dates (optional)</h3>
         <div className="message-line">
